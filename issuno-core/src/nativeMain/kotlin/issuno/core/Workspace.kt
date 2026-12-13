@@ -284,6 +284,43 @@ class Workspace(
 
     fun move(ref: String, status: String): Changed = mutate(ref) { doc, g -> applyStatus(doc, g, status, null) }
 
+    /**
+     * Claims [ref], or the first item of `ready` when [ref] is null, for [agent]: moves it to the first
+     * status of category active and adds [agent] to its assignees, atomically under the id lock, so two
+     * claimers never get the same item. Returns null when nothing is ready. Repeating a claim the agent
+     * already holds is a no-op with a note. Interim claim without a lease or expiry until M3 decides
+     * leases (docs/decisions-pending.md D16).
+     */
+    fun claim(ref: String?, agent: String): Changed? {
+        config
+        val who = agent.trim()
+        if (who.isEmpty() || who.contains('\n')) invalid("AGENT_INVALID", "agent must be a non-empty single line")
+        return withLock("id") {
+            val g = graph()
+            val s = if (ref != null) resolve(ref, g) else g.ready().firstOrNull()
+            if (s == null) return@withLock null
+            val r = g.readiness(s)
+            if (!r.ready) {
+                if (config.category(s.status) == Category.ACTIVE && who in s.assignees) {
+                    return@withLock Changed(s, load(s), g, "already claimed by $who")
+                }
+                val first = r.reasons.firstOrNull()
+                conflict(
+                    "NOT_READY", "${s.id} cannot be claimed: ${first?.message ?: "status ${s.status} is not a backlog status"}",
+                    first?.hint ?: "run `issuno ready` to see what can be claimed",
+                    mapOf("id" to s.id, "reasons" to r.reasons.joinToString(",") { it.code }),
+                )
+            }
+            val active = config.firstOf(Category.ACTIVE)
+            mutateLocked(s.id) { doc, g2 ->
+                val out = applyStatus(doc, g2, active, null).toMutableSet()
+                val assignees = doc.list("assignees")
+                if (who !in assignees) { doc.setList("assignees", (assignees + who).sorted()); out += "assignees" }
+                out
+            }
+        }
+    }
+
     fun close(ref: String, reason: String?): Changed = mutate(ref) { doc, g ->
         val cat = config.category(doc.str("status") ?: "")
         if (cat?.closed == true) emptySet() else applyStatus(doc, g, config.firstOf(Category.DONE), reason)

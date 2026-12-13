@@ -48,7 +48,28 @@ object ConfigFormat {
             zeroPad = zeroPad,
             defaultStatus = defaultStatus,
             statuses = statuses,
+            mcp = parseMcp(m["mcp"]),
         )
+    }
+
+    private fun parseMcp(v: YValue?): McpConfig {
+        if (v == null || v == YNull) return McpConfig()
+        val m = (v as? YMap)?.entries ?: invalid("CONFIG_INVALID", "config.yml: mcp must be a map")
+        val tier = m["tier"]?.scalarText
+        if (tier != null && tier !in McpConfig.TIERS) {
+            invalid("CONFIG_INVALID", "config.yml: mcp.tier '$tier' is not one of ${McpConfig.TIERS.joinToString()}")
+        }
+        val readOnly = when (val r = m["read_only"]?.scalarText) {
+            null, "false", "off" -> false
+            "true", "on" -> true
+            else -> invalid("CONFIG_INVALID", "config.yml: mcp.read_only '$r' must be a boolean")
+        }
+        fun names(key: String): List<String>? = m[key]?.let { list ->
+            if (list == YNull) return@let null
+            (list as? YList)?.items?.map { it.scalarText ?: invalid("CONFIG_INVALID", "config.yml: mcp.$key must list tool names") }
+                ?: invalid("CONFIG_INVALID", "config.yml: mcp.$key must be a list of tool names")
+        }
+        return McpConfig(tier, readOnly, names("allow"), names("deny").orEmpty())
     }
 
     fun write(c: Config): String {

@@ -17,6 +17,24 @@ data class Issue(val severity: String, val code: String, val message: String, va
 
 data class ParseError(val path: String, val code: String, val message: String)
 
+/** Filters of `list` and the MCP `item_list` tool; every list is "any of", except [label] ("all of"). */
+data class ItemQuery(
+    val status: List<String> = emptyList(),
+    val category: List<String> = emptyList(),
+    val type: List<String> = emptyList(),
+    val label: List<String> = emptyList(),
+    val assignee: List<String> = emptyList(),
+    val tag: String? = null,
+    val ready: Boolean = false,
+    val blocked: Boolean = false,
+    val all: Boolean = false,
+    val sort: String = "priority",
+) {
+    companion object {
+        val SORTS = listOf("priority", "created", "updated", "id")
+    }
+}
+
 /** The whole graph at one moment: computed once per command, shared by every query. */
 class Graph(val items: List<Summary>, val config: Config, val now: Instant, val parseErrors: List<ParseError> = emptyList()) {
     val byId: Map<String, List<Summary>> = items.groupBy { it.id }
@@ -121,6 +139,39 @@ class Graph(val items: List<Summary>, val config: Config, val now: Instant, val 
 
     fun ready(): List<Summary> = items.filter { readiness(it).ready }.sortedWith(SUMMARY_ORDER)
     fun blocked(): List<Summary> = items.filter { readiness(it).blocked }.sortedWith(SUMMARY_ORDER)
+
+    /** The single best item to start now and why, or null when nothing is ready. */
+    fun next(): Pair<Summary, String>? {
+        val ready = ready()
+        val pick = ready.firstOrNull() ?: return null
+        return pick to "highest priority ready item (${pick.priority}), oldest first; ${ready.size - 1} other ready item(s)"
+    }
+
+    /**
+     * Items matching [q], in its sort order. Closed items are hidden unless [ItemQuery.all] is set or a
+     * status or category filter is given. [parentId] must already be resolved.
+     */
+    fun query(q: ItemQuery, parentId: String? = null): List<Summary> {
+        val hits = items.filter { s ->
+            val cat = config.category(s.status)
+            (q.all || q.status.isNotEmpty() || q.category.isNotEmpty() || cat?.closed != true) &&
+                (q.status.isEmpty() || s.status in q.status) &&
+                (q.category.isEmpty() || cat?.wire in q.category) &&
+                (q.type.isEmpty() || s.type in q.type) &&
+                (q.label.isEmpty() || q.label.all { it in s.labels }) &&
+                (q.assignee.isEmpty() || q.assignee.any { it in s.assignees }) &&
+                (q.tag == null || s.tag == q.tag) &&
+                (parentId == null || s.parent == parentId) &&
+                (!q.ready || readiness(s).ready) &&
+                (!q.blocked || readiness(s).blocked)
+        }
+        return when (q.sort) {
+            "created" -> hits.sortedWith(compareBy<Summary>({ it.created ?: "" }, { it.id }))
+            "updated" -> hits.sortedWith(compareByDescending<Summary> { it.updated ?: "" }.thenBy { it.id })
+            "id" -> hits.sortedBy { it.id }
+            else -> hits.sortedWith(SUMMARY_ORDER)
+        }
+    }
 
     /** True if adding `from -> to` (from waits for to) would close a cycle of blocking dependencies. */
     fun wouldCycle(from: String, to: String): List<String>? {
