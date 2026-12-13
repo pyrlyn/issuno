@@ -36,6 +36,7 @@ class Workspace(
     private val actorProvider: () -> String = Platform::actor,
     private val wallMillis: () -> Long = Platform::wallMillis,
     private val inMemoryIndex: Boolean = false,
+    private val timings: Timings = Timings.OFF,
 ) : AutoCloseable {
     val dir: Path = root / DIR
     val config: Config by lazy { loadConfig() }
@@ -94,16 +95,23 @@ class Workspace(
     /** Current state of all items: the graph every query and mutation works on. */
     fun graph(): Graph {
         config
-        val files = itemFiles()
-        val scanned = openIndex()?.let { idx ->
-            try {
-                idx.sync(fs, files, wallMillis())
-            } catch (e: SqliteException) {
-                indexBroken = true
-                null
-            }
-        } ?: files.map { (rel, abs) -> Index.scan(rel, fs.read(abs) { readUtf8() }) }
-        return Graph(scanned.mapNotNull { it.summary }, config, clock(), scanned.mapNotNull { it.error })
+        val files = timings.phase("scan") { itemFiles() }
+        val scanned = timings.phase("index") {
+            openIndex()?.let { idx ->
+                try {
+                    idx.sync(fs, files, wallMillis())
+                } catch (e: SqliteException) {
+                    indexBroken = true
+                    null
+                }
+            } ?: files.map { (rel, abs) -> Index.scan(rel, fs.read(abs) { readUtf8() }) }
+        }
+        return timings.phase("query") {
+            val g = Graph(scanned.mapNotNull { it.summary }, config, clock(), scanned.mapNotNull { it.error })
+            // Readiness is otherwise computed lazily while rendering; force it so the phases stay apart.
+            if (timings.enabled) g.items.forEach { g.readiness(it) }
+            g
+        }
     }
 
     fun resolve(ref: String, g: Graph = graph()): Summary {

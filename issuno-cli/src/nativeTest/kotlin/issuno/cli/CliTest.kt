@@ -129,6 +129,21 @@ class CliTest {
     }
 
     @Test
+    fun timingsGoToStderrAndLeaveStdoutUnchanged() {
+        cli("init")
+        val a = id(cli("new", "A", "--json"))
+        cli("new", "B", "--dep", a)
+        for (args in listOf(listOf("list", "--json"), listOf("ready"), listOf("show", a, "--json"))) {
+            val plain = cli(*args.toTypedArray())
+            val timed = cli(*(args + "--timings").toTypedArray())
+            assertEquals(plain.code, timed.code)
+            assertEquals(plain.out, timed.out, "stdout of $args")
+            val line = timed.err.lines().single { it.startsWith("timings: ") }
+            for (phase in listOf("scan ", "index ", "query ", "render ", "output ", "total ")) assertTrue(phase in line, "$phase in $line")
+        }
+    }
+
+    @Test
     fun globalFlagsMayFollowTheSubcommand() {
         assertEquals(listOf("--json", "--root", "x", "list", "--", "--json"), hoistGlobalFlags(listOf("list", "--json", "--root", "x", "--", "--json")))
     }
