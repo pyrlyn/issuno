@@ -19,7 +19,63 @@ import kotlinx.serialization.json.putJsonObject
 object JsonOut {
     val json = Json { prettyPrint = false }
 
-    fun encode(e: JsonElement): String = json.encodeToString(JsonElement.serializer(), e)
+    /**
+     * Compact text of [e], byte for byte what [json] prints. kotlinx's tree encoder costs about 1.5 µs per
+     * value on native, which made it the largest phase of `list --json` at 10,000 items (335 of 646 ms);
+     * JsonOutTest checks this printer against kotlinx.
+     */
+    fun encode(e: JsonElement): String = StringBuilder().also { write(it, e) }.toString()
+
+    private fun write(sb: StringBuilder, e: JsonElement) {
+        when (e) {
+            is JsonObject -> {
+                sb.append('{')
+                var first = true
+                for ((k, v) in e) {
+                    if (!first) sb.append(',')
+                    first = false
+                    quote(sb, k)
+                    sb.append(':')
+                    write(sb, v)
+                }
+                sb.append('}')
+            }
+            is JsonArray -> {
+                sb.append('[')
+                e.forEachIndexed { i, v ->
+                    if (i > 0) sb.append(',')
+                    write(sb, v)
+                }
+                sb.append(']')
+            }
+            // JsonNull is a primitive whose content is "null".
+            is JsonPrimitive -> if (e.isString) quote(sb, e.content) else sb.append(e.content)
+        }
+    }
+
+    private fun quote(sb: StringBuilder, s: String) {
+        sb.append('"')
+        var from = 0
+        for (i in s.indices) {
+            val c = s[i]
+            val esc = when {
+                c == '"' -> "\\\""
+                c == '\\' -> "\\\\"
+                c >= ' ' -> continue
+                c == '\n' -> "\\n"
+                c == '\r' -> "\\r"
+                c == '\t' -> "\\t"
+                c == '\b' -> "\\b"
+                c == '\u000c' -> "\\f"
+                else -> "\\u00" + HEX[c.code shr 4] + HEX[c.code and 0xf]
+            }
+            sb.appendRange(s, from, i).append(esc)
+            from = i + 1
+        }
+        sb.appendRange(s, from, s.length).append('"')
+    }
+
+    private const val HEX = "0123456789abcdef"
 
     fun error(e: IssunoException): JsonObject = buildJsonObject {
         put("schema", "issuno.error/1")

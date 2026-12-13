@@ -10,6 +10,7 @@ Commands listed in the specification but not here are not implemented yet.
 | `--json` | One JSON document on stdout. Errors use the same channel (see [Errors](#errors)). |
 | `--plain` | Linear tab-separated rows, no padding, color or box drawing. |
 | `--quiet`, `-q` | Print nothing on success. The exit code still reports the result. |
+| `--timings` | After the command, print one line to stderr with the wall time of each phase: `scan` (listing item files), `index` (SQLite refresh and reads, or parsing files without an index), `query` (graph and readiness), `render`, `output`, then `other` and `total`. Stdout is unchanged (SPEC 4.20). |
 | `--root <dir>` | Project directory. Without it, `.issuno/` is searched upwards from the current directory. |
 | `--version`, `-V` | Version, platform and bundled SQLite version. |
 
@@ -101,7 +102,7 @@ ready, blocked, reasons[{code, blocking, ref?, message, hint?}], created, update
 | 3 | invalid | dependency cycle, unknown status/type/priority, invalid config, `validate` found errors |
 | 4 | not_found | unknown id, unknown criterion number, missing dependency to remove |
 | 5 | conflict | ambiguous (duplicated) id, lock timeout |
-| 6 | precondition | not initialized, newer `schema_version`, closing a parent with open children |
+| 6 | precondition | not initialized, newer `schema_version`, closing a parent with open children, no writable lock directory (`LOCK_UNAVAILABLE`) |
 | 64 | usage | unknown command or flag, missing argument |
 
 Codes 7 (remote) and 8 (denied) are reserved for sync and permissions (M4, M7).
@@ -121,6 +122,9 @@ stderr gets `error: <message>` and an optional `hint: <next step>`, and stdout s
   Re-saving an unchanged item produces no diff.
 - Every write is a temporary file plus rename. `.issuno/.cache/index.db` (SQLite with FTS5) is derived and
   disposable: a corrupt or outdated index is rebuilt, and files changed outside Issuno are picked up by
-  modification time, size and content hash.
+  modification time, size and content hash. If the index can be neither opened nor rebuilt (for example
+  `.issuno/.cache` is not a writable directory), commands parse the Markdown files instead and print the
+  same results, only slower. `search` then matches the text as one case-insensitive substring and sorts by
+  the default order, instead of full-text word matching ranked by relevance.
 - Hash ids (default): `<prefix>-` plus 3–8 base36 characters, growing with the project. Counter ids:
   `<prefix>-<n>` under a lock file. Subtasks: `<parent>.<n>`.

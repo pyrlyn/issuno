@@ -4,7 +4,6 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import okio.ByteString.Companion.toByteString
 import okio.FileSystem
-import okio.Path
 
 /** One item file as found on disk, before or after parsing. */
 class Scanned(val path: String, val summary: Summary?, val error: ParseError?, val body: String)
@@ -15,19 +14,18 @@ class Scanned(val path: String, val summary: Summary?, val error: ParseError?, v
  */
 class Index private constructor(private val db: Sqlite) : AutoCloseable {
 
-    /** Brings the index in line with [files] (relative path -> absolute path) and returns every row. */
-    fun sync(fs: FileSystem, files: Map<String, Path>, wallMillis: Long): List<Scanned> = db.transaction {
+    /** Brings the index in line with [files] (keyed by path relative to `.issuno/`) and returns every row. */
+    fun sync(fs: FileSystem, files: Map<String, ItemFile>, wallMillis: Long): List<Scanned> = db.transaction {
         val known = db.query("SELECT path, mtime, size, indexed_at, hash FROM files") {
             it.str(0)!! to FileRow(it.long(1), it.long(2), it.long(3), it.str(4)!!)
         }.toMap()
-        for ((rel, abs) in files) {
-            val meta = fs.metadata(abs)
-            val mtime = meta.lastModifiedAtMillis ?: 0L
-            val size = meta.size ?: -1L
+        for ((rel, f) in files) {
+            val mtime = f.mtimeMillis
+            val size = f.size
             val row = known[rel]
             // Trust the row only when the file was not modified within the racy window of the last indexing.
             if (row != null && row.mtime == mtime && row.size == size && mtime < row.indexedAt - RACY_MS) continue
-            val bytes = fs.read(abs) { readByteString() }
+            val bytes = fs.read(f.path) { readByteString() }
             val hash = bytes.sha256().hex()
             if (row != null && row.hash == hash) {
                 db.update("UPDATE files SET mtime=?, size=?, indexed_at=? WHERE path=?", mtime, size, wallMillis, rel)
@@ -46,18 +44,22 @@ class Index private constructor(private val db: Sqlite) : AutoCloseable {
             s.path, mtime, size, wallMillis, hash, s.error?.code, s.error?.message,
         )
         val x = s.summary ?: return
+        val rowid = db.query("SELECT rowid FROM files WHERE path=?", s.path) { it.long(0) }.single()
         db.update(
             "INSERT INTO items(path, id, title, type, status, priority, tag, parent, labels, assignees, deps, defer_until, lease_until, created, updated, draft) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             x.path, x.id, x.title, x.type, x.status, x.priority, x.tag, x.parent, enc(x.labels), enc(x.assignees),
             enc(x.deps.map { "${it.type}\u0000${it.id}" }), x.deferUntil, x.leaseUntil, x.created, x.updated, x.draft,
         )
-        db.update("INSERT INTO fts(path, id, title, body) VALUES (?,?,?,?)", x.path, x.id, x.title, s.body)
+        // The FTS row shares the rowid of its files row: FTS5 finds rows quickly only by rowid, and deleting
+        // by an UNINDEXED column scans the whole table on every change (quadratic on a cold reindex).
+        db.update("INSERT INTO fts(rowid, title, body) VALUES (?,?,?)", rowid, x.title, s.body)
     }
 
     fun remove(path: String) {
-        db.update("DELETE FROM files WHERE path=?", path)
+        val rowid = db.query("SELECT rowid FROM files WHERE path=?", path) { it.long(0) }.singleOrNull() ?: return
+        db.update("DELETE FROM fts WHERE rowid=?", rowid)
         db.update("DELETE FROM items WHERE path=?", path)
-        db.update("DELETE FROM fts WHERE path=?", path)
+        db.update("DELETE FROM files WHERE rowid=?", rowid)
     }
 
     private fun rows(): List<Scanned> {
@@ -81,7 +83,7 @@ class Index private constructor(private val db: Sqlite) : AutoCloseable {
     fun search(text: String): List<String> {
         val q = text.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ") { "\"" + it.replace("\"", "\"\"") + "\"" }
         if (q.isEmpty()) return emptyList()
-        return db.query("SELECT path FROM fts WHERE fts MATCH ? ORDER BY rank, path", q) { it.str(0)!! }
+        return db.query("SELECT files.path FROM fts JOIN files ON files.rowid = fts.rowid WHERE fts MATCH ? ORDER BY fts.rank, files.path", q) { it.str(0)!! }
     }
 
     override fun close() = db.close()
@@ -90,7 +92,7 @@ class Index private constructor(private val db: Sqlite) : AutoCloseable {
 
     companion object {
         /** Bumped whenever the table layout changes; the index is rebuilt, never migrated (SPEC 4.18). */
-        const val SCHEMA = "3"
+        const val SCHEMA = "4"
         private const val RACY_MS = 2000L
         private val listSer = ListSerializer(String.serializer())
 
@@ -119,10 +121,10 @@ class Index private constructor(private val db: Sqlite) : AutoCloseable {
                         db.exec("DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS items; DROP TABLE IF EXISTS fts")
                         db.exec(
                             """
-                            CREATE TABLE files(path TEXT PRIMARY KEY, mtime INTEGER, size INTEGER, indexed_at INTEGER, hash TEXT, error_code TEXT, error TEXT);
+                            CREATE TABLE files(rowid INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, mtime INTEGER, size INTEGER, indexed_at INTEGER, hash TEXT, error_code TEXT, error TEXT);
                             CREATE TABLE items(path TEXT PRIMARY KEY, id TEXT NOT NULL, title TEXT, type TEXT, status TEXT, priority TEXT, tag TEXT, parent TEXT, labels TEXT, assignees TEXT, deps TEXT, defer_until TEXT, lease_until TEXT, created TEXT, updated TEXT, draft INTEGER);
                             CREATE INDEX items_id ON items(id);
-                            CREATE VIRTUAL TABLE fts USING fts5(path UNINDEXED, id UNINDEXED, title, body);
+                            CREATE VIRTUAL TABLE fts USING fts5(title, body);
                             INSERT OR REPLACE INTO meta(k, v) VALUES ('schema', '$SCHEMA');
                             """.trimIndent(),
                         )

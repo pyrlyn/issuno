@@ -36,6 +36,7 @@ class Workspace(
     private val actorProvider: () -> String = Platform::actor,
     private val wallMillis: () -> Long = Platform::wallMillis,
     private val inMemoryIndex: Boolean = false,
+    private val timings: Timings = Timings.OFF,
 ) : AutoCloseable {
     val dir: Path = root / DIR
     val config: Config by lazy { loadConfig() }
@@ -55,17 +56,10 @@ class Workspace(
         return c
     }
 
-    private fun itemFiles(): Map<String, Path> {
-        val out = mutableMapOf<String, Path>()
+    private fun itemFiles(): Map<String, ItemFile> {
+        val out = mutableMapOf<String, ItemFile>()
         for (sub in listOf("items", "drafts")) {
-            val d = dir / sub
-            if (!fs.exists(d)) continue
-            for (p in fs.list(d)) {
-                if (!p.name.endsWith(".md")) continue
-                val meta = fs.metadataOrNull(p) ?: continue
-                if (!meta.isRegularFile || meta.symlinkTarget != null) continue
-                out["$sub/${p.name}"] = p
-            }
+            for (f in listItemFiles(fs, dir / sub)) out["$sub/${f.name}"] = f
         }
         return out.entries.sortedBy { it.key }.associate { it.key to it.value }
     }
@@ -88,22 +82,33 @@ class Workspace(
             // Degraded mode (SPEC 4.21): fall back to scanning files.
             indexBroken = true
             null
+        } catch (e: IOException) {
+            // The cache directory cannot be created or the broken index cannot be deleted: same fallback.
+            indexBroken = true
+            null
         }
     }
 
     /** Current state of all items: the graph every query and mutation works on. */
     fun graph(): Graph {
         config
-        val files = itemFiles()
-        val scanned = openIndex()?.let { idx ->
-            try {
-                idx.sync(fs, files, wallMillis())
-            } catch (e: SqliteException) {
-                indexBroken = true
-                null
-            }
-        } ?: files.map { (rel, abs) -> Index.scan(rel, fs.read(abs) { readUtf8() }) }
-        return Graph(scanned.mapNotNull { it.summary }, config, clock(), scanned.mapNotNull { it.error })
+        val files = timings.phase("scan") { itemFiles() }
+        val scanned = timings.phase("index") {
+            openIndex()?.let { idx ->
+                try {
+                    idx.sync(fs, files, wallMillis())
+                } catch (e: SqliteException) {
+                    indexBroken = true
+                    null
+                }
+            } ?: files.map { (rel, f) -> Index.scan(rel, fs.read(f.path) { readUtf8() }) }
+        }
+        return timings.phase("query") {
+            val g = Graph(scanned.mapNotNull { it.summary }, config, clock(), scanned.mapNotNull { it.error })
+            // Readiness is otherwise computed lazily while rendering; force it so the phases stay apart.
+            if (timings.enabled) g.items.forEach { g.readiness(it) }
+            g
+        }
     }
 
     fun resolve(ref: String, g: Graph = graph()): Summary {
@@ -412,7 +417,11 @@ class Workspace(
     /** Exclusive lock file under `.cache/locks`; fails with a conflict instead of hanging (SPEC 4.19). */
     private fun <T> withLock(name: String, block: () -> T): T {
         val locks = dir / ".cache" / "locks"
-        fs.createDirectories(locks)
+        try {
+            fs.createDirectories(locks)
+        } catch (e: IOException) {
+            precondition("LOCK_UNAVAILABLE", "cannot create the lock directory $locks: ${e.message}", "make $DIR/.cache a writable directory")
+        }
         val lock = locks / "$name.lock"
         val deadline = wallMillis() + LOCK_TIMEOUT.inWholeMilliseconds
         while (true) {

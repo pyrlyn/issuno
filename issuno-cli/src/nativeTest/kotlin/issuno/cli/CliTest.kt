@@ -128,6 +128,98 @@ class CliTest {
         assertEquals(5, cli("show", a).code, "ambiguous id -> conflict")
     }
 
+    private fun itemBytes(): Map<String, String> = listOf("items", "drafts").flatMap { sub ->
+        val d = root / ".issuno" / sub
+        if (fs.exists(d)) fs.list(d).filter { it.name.endsWith(".md") }.map { "$sub/${it.name}" to fs.read(it) { readUtf8() } } else emptyList()
+    }.toMap()
+
+    /**
+     * SPEC 4.21: when the index cannot be opened or rebuilt, read-only commands scan the Markdown files and
+     * must answer exactly as with the index; a missing index is never a reason to rewrite or lose items.
+     */
+    @Test
+    fun readsWithoutAUsableIndexMatchTheIndexedResults() {
+        cli("init")
+        now = Instant.parse("2026-12-13T09:00:00Z")
+        val a = id(cli("new", "Design schema", "-p", "P1", "--ac", "Tables listed", "-d", "tables and keys", "--json"))
+        val b = id(cli("new", "Implement API", "--dep", a, "-l", "api", "--json"))
+        val epic = id(cli("new", "Epic", "-t", "epic", "--json"))
+        val child = id(cli("sub", "add", epic, "Part one", "--json"))
+        val done = id(cli("new", "Old work", "--json"))
+        cli("close", done)
+        cli("new", "Later", "-s", "deferred", "--dep", "related:$b")
+        cli("comment", a, "first\nsecond line")
+        fs.write(root / ".issuno" / "items" / "broken.md") { writeUtf8("no frontmatter") }
+        now = Instant.parse("2026-12-13T10:00:00Z")
+        val queries = listOf(
+            listOf("list", "--json", "--all"), listOf("list", "--json"), listOf("ready", "--json"), listOf("blocked", "--json"),
+            listOf("next", "--json"), listOf("validate", "--json"), listOf("list", "--plain", "--all"), listOf("blocked"),
+            listOf("show", a, "--json"), listOf("show", child, "--json"), listOf("show", epic), listOf("dep", "tree", b, "--json"),
+            listOf("graph", "--format", "mermaid"), listOf("tag", "list", "--json"), listOf("search", "tables", "--json"),
+        )
+        val indexed = queries.map { cli(*it.toTypedArray()) }
+        val files = itemBytes()
+        val cache = root / ".issuno" / ".cache"
+        val breakages = listOf<Pair<String, () -> Unit>>(
+            "index.db is a non-empty directory" to {
+                fs.deleteRecursively(cache)
+                fs.createDirectories(cache / "index.db" / "x")
+            },
+            ".cache is a regular file" to {
+                fs.deleteRecursively(cache)
+                fs.write(cache) { writeUtf8("not a directory") }
+            },
+        )
+        for ((how, breakIndex) in breakages) {
+            breakIndex()
+            queries.forEachIndexed { i, q ->
+                val r = cli(*q.toTypedArray())
+                assertEquals(indexed[i].code, r.code, "$how: exit code of $q")
+                assertEquals(indexed[i].out, r.out, "$how: output of $q")
+            }
+            assertEquals(files, itemBytes(), "$how: reads changed no item file")
+        }
+    }
+
+    /** Writes without an index stay correct; without a lock directory they fail cleanly and change nothing. */
+    @Test
+    fun writesWithoutAUsableIndexAreCorrectOrRefused() {
+        cli("init")
+        val a = id(cli("new", "A", "-l", "x", "--json"))
+        val cache = root / ".issuno" / ".cache"
+        fs.deleteRecursively(cache)
+        fs.createDirectories(cache / "index.db" / "x")
+        val b = id(cli("new", "B", "--dep", a, "--json"))
+        assertEquals(0, cli("edit", a, "--add-label", "y").code)
+        assertEquals(listOf(b), ids(cli("blocked", "--json")))
+        assertEquals(listOf("x", "y"), cli("show", a, "--json").json["item"]!!.jsonObject["labels"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(2, itemBytes().size)
+
+        val before = itemBytes()
+        fs.deleteRecursively(cache)
+        fs.write(cache) { writeUtf8("not a directory") }
+        val refused = cli("new", "C", "--json")
+        assertEquals(6, refused.code, refused.out)
+        assertEquals("LOCK_UNAVAILABLE", refused.json["error"]!!.jsonObject["code"]!!.jsonPrimitive.content)
+        assertEquals(6, cli("edit", a, "--add-label", "z").code)
+        assertEquals(before, itemBytes(), "a refused write leaves every item as it was")
+    }
+
+    @Test
+    fun timingsGoToStderrAndLeaveStdoutUnchanged() {
+        cli("init")
+        val a = id(cli("new", "A", "--json"))
+        cli("new", "B", "--dep", a)
+        for (args in listOf(listOf("list", "--json"), listOf("ready"), listOf("show", a, "--json"))) {
+            val plain = cli(*args.toTypedArray())
+            val timed = cli(*(args + "--timings").toTypedArray())
+            assertEquals(plain.code, timed.code)
+            assertEquals(plain.out, timed.out, "stdout of $args")
+            val line = timed.err.lines().single { it.startsWith("timings: ") }
+            for (phase in listOf("scan ", "index ", "query ", "render ", "output ", "total ")) assertTrue(phase in line, "$phase in $line")
+        }
+    }
+
     @Test
     fun globalFlagsMayFollowTheSubcommand() {
         assertEquals(listOf("--json", "--root", "x", "list", "--", "--json"), hoistGlobalFlags(listOf("list", "--json", "--root", "x", "--", "--json")))

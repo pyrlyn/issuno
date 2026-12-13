@@ -13,7 +13,8 @@ Interfaces: CLI · MCP · TUI · Web · Sync. Tests: `core:` = `issuno-core/src/
 | 4.14 Kotlin/Native single binary, no JVM at runtime | M0 | CLI | CI `build` job on 4 targets; `otool -L`/`ldd` show only system libraries | partial: macOS arm64 and Linux arm64/x64 run locally (x64 emulated); Windows binary is built, but only CI runs it |
 | 4.14 Targets macosArm64, linuxX64, linuxArm64, mingwX64 | M0 | — | CI matrix | partial: **macosX64 dropped** (Kotlin 2.5 no longer compiles it; see decisions-pending.md D1) |
 | 4.14 SQLite statically embedded with FTS5 | M0 | — | `core:WorkspaceTest.searchUsesTheFullTextIndex`; `--version` prints the bundled version | done |
-| 4.15 Startup and query budgets | M0/M2 | CLI | measurements in decisions-pending.md D9 | partial: 1k items within target; at 10k `ready` 278 ms and `list` 636 ms, over the 200 ms target |
+| 4.15 Startup and query budgets | M0/M2 | CLI | `scripts/bench.sh` (p50/p95, peak RSS) on `scripts/bench-gen.sh` projects; numbers in decisions-pending.md D9 | partial: met at 1k and 10k on macOS arm64 (10k p50/p95: `list --json` 157/190 ms, `ready --json` 119/136 ms, cold `reindex` 2.3/3.7 s, ≤ 95 MiB RSS) and on Linux arm64 in a 4-vCPU Lima VM (`list --json` 157/168 ms, `ready --json` 111/134 ms, cold `reindex` 1.1/1.1 s, ≤ 103 MiB). Not measured on Windows; no scheduled CI benchmark yet (4.22); on a busy machine one macOS run had `ready` p95 at 228 ms |
+| 4.20 `--timings` per phase | M2 | CLI | `cli:CliTest.timingsGoToStderrAndLeaveStdoutUnchanged` | done (phases: scan, index, query, render, output; `network` arrives with sync) |
 | 4.15 Byte-stable serialization, no diff on re-save | M1 | — | `core:FormatTest.canonicalGoldensRoundTripByteForByte`, `nonCanonicalInputIsCanonicalizedThenStable`, `core:WorkspaceTest.unchangedEditsDoNotRewriteTheFile` | done |
 | 4.15 Portable file names | M1 | — | `core:IdsTest.fileNamesArePortable` | done |
 | 4.15 Atomic writes; interrupted write keeps the old file | M1 | — | `core:WorkspaceTest.interruptedWritesLeaveTheOldFileIntact` | done (multi-file intent journal is M3) |
@@ -28,7 +29,7 @@ Interfaces: CLI · MCP · TUI · Web · Sync. Tests: `core:` = `issuno-core/src/
 | 4.6 CLI: init/new/edit/show/list/move/close/reopen/ac/comment/note/sub/dep/ready/next/blocked/validate/search/graph/tag | M1/M2 | CLI | `cli:CliTest.*`, smoke | done. Not yet: `rm/restore/archive`, drafts commands, `dep fix`, `doctor`, shell completion |
 | 4.18 `--json` schemas with `schema` field, documented | M1 | CLI | docs/cli.md, `cli:CliTest` asserts schema names | done |
 | 4.19 Exit codes 0–6, 64 and error shape | M1 | CLI | `cli:CliTest.fullSliceWithExitCodesAndJson`, `errorsAreJsonOnStdoutWithJsonFlag`, smoke | done (7 and 8 are reserved for M4/M7) |
-| 4.21 Degraded mode without index | M2 | CLI | code path `Workspace.graph()` fallback | partial: implemented, no dedicated test yet |
+| 4.21 Degraded mode without index | M2 | CLI | `cli:CliTest.readsWithoutAUsableIndexMatchTheIndexedResults`, `writesWithoutAUsableIndexAreCorrectOrRefused` | done: 15 read commands give byte-identical output and exit codes with an unusable index; no item file changes. `search` without the index matches a substring instead of FTS words (documented in docs/cli.md) |
 | 4.25 CI generated from CUE, drift check, free runners, mise pins | M0 | — | CI `generated` job; `scripts/gen-ci.sh --check` | done locally. The first CI run is on this PR |
 | 4.25 Release artifacts, checksums, signing, SBOM | M13 | — | — | planned (license open question 4 must be decided first) |
 | 4.5 Op-log, merge driver, cross-branch reads, per-branch versions of one id | M3 | CLI | — | planned |
