@@ -82,6 +82,10 @@ class Workspace(
             // Degraded mode (SPEC 4.21): fall back to scanning files.
             indexBroken = true
             null
+        } catch (e: IOException) {
+            // The cache directory cannot be created or the broken index cannot be deleted: same fallback.
+            indexBroken = true
+            null
         }
     }
 
@@ -413,7 +417,11 @@ class Workspace(
     /** Exclusive lock file under `.cache/locks`; fails with a conflict instead of hanging (SPEC 4.19). */
     private fun <T> withLock(name: String, block: () -> T): T {
         val locks = dir / ".cache" / "locks"
-        fs.createDirectories(locks)
+        try {
+            fs.createDirectories(locks)
+        } catch (e: IOException) {
+            precondition("LOCK_UNAVAILABLE", "cannot create the lock directory $locks: ${e.message}", "make $DIR/.cache a writable directory")
+        }
         val lock = locks / "$name.lock"
         val deadline = wallMillis() + LOCK_TIMEOUT.inWholeMilliseconds
         while (true) {
