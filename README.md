@@ -1,5 +1,42 @@
 # Issuno
 
-Issuno is a unified task tracker for agents, written in Kotlin Native. It brings together the capabilities of CCPM, Backlog.md, Beads, Task Master and groma.md.
+Issuno is a unified task tracker for agents, written in Kotlin/Native. It brings together the
+capabilities of CCPM, Backlog.md, Beads, Task Master and groma.md. See [SPEC.md](SPEC.md).
 
-The full specification will live in [SPEC.md](SPEC.md).
+**Status: alpha, phases M0–M2.** Implemented: a local tracker in one native binary. Markdown files under
+`.issuno/` are the source of truth, and a disposable SQLite index serves queries. Items have typed
+dependencies, a computed `ready`/`blocked` with reasons, acceptance criteria, comments and notes. The rest
+of the specification is planned; see [docs/requirements-matrix.md](docs/requirements-matrix.md).
+
+## Use
+
+```sh
+issuno init
+issuno new "Design schema" -p P1 --ac "Tables listed"
+issuno new "Implement API" --dep is-xxx          # waits for is-xxx
+issuno ready                                      # what can start now
+issuno blocked                                    # what cannot, why, and how to unblock it
+issuno close is-xxx --reason merged
+issuno list --json                                # stable machine output
+```
+
+The command reference, JSON schemas, exit codes and the exact readiness rules are in [docs/cli.md](docs/cli.md).
+
+## Build
+
+You need a JDK 21 (build time only), for example via [mise](https://mise.jdx.dev) (`mise install`). The
+first build downloads the Kotlin/Native toolchain and the SQLite amalgamation; the download is checked
+against a pinned SHA3-256.
+
+```sh
+./gradlew :issuno-cli:linkReleaseExecutableMacosArm64     # or LinuxX64, LinuxArm64, MingwX64
+./gradlew :issuno-core:macosArm64Test :issuno-cli:macosArm64Test
+sh scripts/e2e-smoke.sh issuno-cli/build/bin/macosArm64/releaseExecutable/issuno.kexe
+```
+
+The binary is `issuno-cli/build/bin/<target>/releaseExecutable/issuno.kexe` (`issuno.exe` on Windows). It
+needs no JVM and no system SQLite.
+
+CI is generated from [ci/ci.cue](ci/ci.cue); run `sh scripts/gen-ci.sh` after editing it.
+
+Open implementation decisions waiting for review are listed in [docs/decisions-pending.md](docs/decisions-pending.md).

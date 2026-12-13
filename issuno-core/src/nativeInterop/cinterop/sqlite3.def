@@ -1,0 +1,6 @@
+package = issuno.sqlite
+headers = issuno_sqlite.h
+headerFilter = issuno_sqlite.h
+compilerOpts = -DSQLITE_ENABLE_FTS5 -DSQLITE_THREADSAFE=1 -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_DQS=0 -DSQLITE_DEFAULT_FOREIGN_KEYS=1
+---
+#include "sqlite3.c"
