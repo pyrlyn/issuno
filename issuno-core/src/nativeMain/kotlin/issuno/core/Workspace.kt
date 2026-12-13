@@ -440,13 +440,14 @@ class Workspace(
         val lock = locks / "$name.lock"
         val deadline = wallMillis() + LOCK_TIMEOUT.inWholeMilliseconds
         while (true) {
-            try {
-                createExclusive(fs, lock, "${wallMillis()}\n")
-                break
+            val acquired = try {
+                tryCreateLock(fs, lock)
             } catch (e: IOException) {
-                if (wallMillis() > deadline) conflict("LOCK_TIMEOUT", "lock $lock is held by another process", "if no issuno process is running, delete $lock")
-                platform.posix.usleep(20_000u)
+                precondition("LOCK_UNAVAILABLE", "cannot create lock $lock: ${e.message}", "make $DIR/.cache writable and check available disk space")
             }
+            if (acquired) break
+            if (wallMillis() > deadline) conflict("LOCK_TIMEOUT", "lock $lock is held by another process", "if no issuno process is running, delete $lock")
+            platform.posix.usleep(20_000u)
         }
         try { return block() } finally { fs.delete(lock, mustExist = false) }
     }

@@ -2,7 +2,9 @@ package issuno.core
 
 import okio.FileSystem
 import okio.ForwardingFileSystem
+import okio.IOException
 import okio.Path
+import okio.Sink
 import okio.Source
 import kotlin.random.Random
 import kotlin.test.AfterTest
@@ -198,6 +200,37 @@ class WorkspaceTest {
         val w = ws(mode = IdMode.COUNTER)
         assertEquals(listOf("is-1", "is-2", "is-3"), (1..3).map { w.create(NewItem("n$it")).summary.id })
         assertFalse(fs.exists(w.dir / ".cache" / "locks" / "id.lock"), "the lock is released")
+    }
+
+    @Test
+    fun exclusiveLockIsPresenceOnlyAndDoesNotOverwriteAnExistingLock() {
+        val w = ws()
+        val lock = w.dir / ".cache" / "locks" / "id.lock"
+        fs.createDirectories(lock.parent!!)
+        assertTrue(tryCreateLock(fs, lock))
+        assertEquals(0L, fs.metadata(lock).size)
+        assertFalse(tryCreateLock(fs, lock))
+        assertEquals(0L, fs.metadata(lock).size)
+        fs.delete(lock)
+        assertTrue(tryCreateLock(fs, lock))
+    }
+
+    @Test
+    fun lockCreationIoFailureIsNotReportedAsContention() {
+        val w = ws()
+        val lock = w.dir / ".cache" / "locks" / "id.lock"
+        val denied = object : ForwardingFileSystem(fs) {
+            override fun sink(file: Path, mustCreate: Boolean): Sink {
+                if (file == lock) throw IOException("injected creation failure")
+                return super.sink(file, mustCreate)
+            }
+        }
+        val other = Workspace(denied, w.root, clock = { clock }, actorProvider = { "alice" }).also { opened += it }
+        val failure = assertFailsWith<IssunoException> { other.create(NewItem("Must not be created")) }
+        assertEquals("LOCK_UNAVAILABLE", failure.code)
+        assertEquals(Exit.PRECONDITION, failure.exit)
+        assertFalse(fs.exists(lock))
+        assertTrue(w.graph().items.isEmpty())
     }
 
     @Test

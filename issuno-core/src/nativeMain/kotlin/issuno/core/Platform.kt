@@ -35,10 +35,15 @@ object Platform {
 /** stdout of a shell command line, or null when it cannot run or exits non-zero. */
 internal expect fun commandOutput(cmd: String): String?
 
-/**
- * Create [path] with [text], failing with an IOException when it already exists. Two processes
- * racing here must never both succeed: the id and item locks depend on it.
- */
-internal expect fun createExclusive(fs: okio.FileSystem, path: okio.Path, text: String)
+/** Atomically create an empty lock file; return false only when it is already held. */
+internal expect fun tryCreateLock(fs: okio.FileSystem, path: okio.Path): Boolean
+
+/** Non-system file systems are used by tests and wrappers; preserve their abstraction. */
+internal fun tryCreateWrappedLock(fs: okio.FileSystem, path: okio.Path): Boolean = try {
+    fs.sink(path, mustCreate = true).close()
+    true
+} catch (e: okio.IOException) {
+    if (runCatching { fs.exists(path) }.getOrDefault(false)) false else throw e
+}
 
 fun Instant.rfc3339(): String = Instant.fromEpochSeconds(epochSeconds).toString()
