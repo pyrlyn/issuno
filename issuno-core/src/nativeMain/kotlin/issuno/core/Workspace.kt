@@ -423,7 +423,10 @@ class Workspace(
     private fun oneLine(s: String) = s.replace(Regex("\\s*\\n\\s*"), " ").trim()
     private fun indentContinuation(s: String) = s.lines().joinToString("\n  ")
 
-    override fun close() { index?.close() }
+    override fun close() {
+        index?.close()
+        index = null
+    }
 
     companion object {
         const val DIR = ".issuno"

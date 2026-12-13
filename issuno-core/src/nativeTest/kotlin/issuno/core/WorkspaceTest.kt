@@ -21,16 +21,21 @@ internal fun tempDir(): Path {
 class WorkspaceTest {
     private val fs = FileSystem.SYSTEM
     private val dirs = mutableListOf<Path>()
+    private val opened = mutableListOf<Workspace>()
     private var clock = Instant.parse("2026-12-13T10:00:00Z")
 
     private fun ws(root: Path = tempDir().also { dirs += it }, init: Boolean = true, mode: IdMode = IdMode.HASH): Workspace {
-        val w = Workspace(fs, root, clock = { clock }, actorProvider = { "alice" })
+        val w = Workspace(fs, root, clock = { clock }, actorProvider = { "alice" }).also { opened += it }
         if (init) w.init("demo", "is", mode)
         return w
     }
 
     @AfterTest
-    fun cleanup() = dirs.forEach { fs.deleteRecursively(it) }
+    fun cleanup() {
+        // Windows refuses to delete a directory while the SQLite index inside it is still open.
+        opened.forEach { it.close() }
+        dirs.forEach { fs.deleteRecursively(it) }
+    }
 
     @Test
     fun verticalSliceThroughTheApi() {

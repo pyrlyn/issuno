@@ -129,8 +129,7 @@ class InitCmd : Cmd("init", "Create .issuno/ in the current (or --root) director
 
     override fun run() {
         val dir = state.startDir()
-        val ws = state.open(dir)
-        val r = ws.init(name, prefix, if (idMode == "counter") IdMode.COUNTER else IdMode.HASH)
+        val r = state.open(dir).use { it.init(name, prefix, if (idMode == "counter") IdMode.COUNTER else IdMode.HASH) }
         emit(buildJsonObject {
             put("schema", "issuno.init/1")
             put("root", r.root.toString())
