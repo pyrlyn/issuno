@@ -14,3 +14,7 @@ class ItemFile(private val dir: Path, val name: String, val mtimeMillis: Long, v
  * does not exist. Every query lists the whole project, so this is on the hot path (SPEC 4.15).
  */
 internal expect fun listItemFiles(fs: FileSystem, dir: Path): List<ItemFile>
+
+/** A failed scan must not be treated as an empty directory and prune valid index rows. */
+internal fun itemScanFailed(path: String, reason: String): Nothing =
+    throw IssunoException(Exit.ERROR, "ITEM_SCAN_FAILED", "Cannot scan item path '$path': $reason")
