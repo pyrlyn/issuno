@@ -3,7 +3,12 @@ package issuno.core
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import okio.ByteString.Companion.toByteString
+import okio.ByteString
+import okio.FileNotFoundException
 import okio.FileSystem
+
+/** A listed item file disappeared before it could be read: the listing is stale and should be taken again. */
+class Vanished(path: String) : RuntimeException("$path vanished while reading")
 
 /** One item file as found on disk, before or after parsing. */
 class Scanned(val path: String, val summary: Summary?, val error: ParseError?, val body: String)
@@ -14,8 +19,12 @@ class Scanned(val path: String, val summary: Summary?, val error: ParseError?, v
  */
 class Index private constructor(private val db: Sqlite) : AutoCloseable {
 
-    /** Brings the index in line with [files] (keyed by path relative to `.issuno/`) and returns every row. */
-    fun sync(fs: FileSystem, files: Map<String, ItemFile>, wallMillis: Long): List<Scanned> = db.transaction {
+    /**
+     * Brings the index in line with [files] (keyed by path relative to `.issuno/`) and returns every row.
+     * A listed file that is gone when it is read (renamed or deleted by a concurrent writer) throws
+     * [Vanished], unless [skipVanished], which treats it as deleted.
+     */
+    fun sync(fs: FileSystem, files: Map<String, ItemFile>, wallMillis: Long, skipVanished: Boolean = false): List<Scanned> = db.transaction {
         val known = db.query("SELECT path, mtime, size, indexed_at, hash FROM files") {
             it.str(0)!! to FileRow(it.long(1), it.long(2), it.long(3), it.str(4)!!)
         }.toMap()
@@ -25,7 +34,10 @@ class Index private constructor(private val db: Sqlite) : AutoCloseable {
             val row = known[rel]
             // Trust the row only when the file was not modified within the racy window of the last indexing.
             if (row != null && row.mtime == mtime && row.size == size && mtime < row.indexedAt - RACY_MS) continue
-            val bytes = fs.read(f.path) { readByteString() }
+            val bytes = readOrNull(fs, f, skipVanished) ?: run {
+                remove(rel)
+                continue
+            }
             val hash = bytes.sha256().hex()
             if (row != null && row.hash == hash) {
                 db.update("UPDATE files SET mtime=?, size=?, indexed_at=? WHERE path=?", mtime, size, wallMillis, rel)
@@ -146,5 +158,12 @@ class Index private constructor(private val db: Sqlite) : AutoCloseable {
         }
 
         internal fun sha(bytes: ByteArray) = bytes.toByteString().sha256().hex()
+
+        /** Content of [f], or null if it vanished since it was listed and [skipVanished]; else throws [Vanished]. */
+        fun readOrNull(fs: FileSystem, f: ItemFile, skipVanished: Boolean): ByteString? = try {
+            fs.read(f.path) { readByteString() }
+        } catch (e: FileNotFoundException) {
+            if (skipVanished) null else throw Vanished(f.path.toString())
+        }
     }
 }

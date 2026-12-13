@@ -92,16 +92,19 @@ class Workspace(
     /** Current state of all items: the graph every query and mutation works on. */
     fun graph(): Graph {
         config
-        val files = timings.phase("scan") { itemFiles() }
-        val scanned = timings.phase("index") {
-            openIndex()?.let { idx ->
-                try {
-                    idx.sync(fs, files, wallMillis())
-                } catch (e: SqliteException) {
-                    indexBroken = true
-                    null
-                }
-            } ?: files.map { (rel, f) -> Index.scan(rel, fs.read(f.path) { readUtf8() }) }
+        var attempt = 1
+        var scanned: List<Scanned>
+        while (true) {
+            // Readers take no lock, so a writer may rename or delete a listed file before it is read. Such a
+            // listing is stale: take it again; the last attempt treats vanished files as deleted.
+            val last = attempt == SCAN_ATTEMPTS
+            val files = timings.phase("scan") { itemFiles() }
+            try {
+                scanned = timings.phase("index") { scan(files, last) }
+                break
+            } catch (e: Vanished) {
+                attempt++
+            }
         }
         return timings.phase("query") {
             val g = Graph(scanned.mapNotNull { it.summary }, config, clock(), scanned.mapNotNull { it.error })
@@ -110,6 +113,16 @@ class Workspace(
             g
         }
     }
+
+    private fun scan(files: Map<String, ItemFile>, skipVanished: Boolean): List<Scanned> =
+        openIndex()?.let { idx ->
+            try {
+                idx.sync(fs, files, wallMillis(), skipVanished)
+            } catch (e: SqliteException) {
+                indexBroken = true
+                null
+            }
+        } ?: files.mapNotNull { (rel, f) -> Index.readOrNull(fs, f, skipVanished)?.let { Index.scan(rel, it.utf8()) } }
 
     fun resolve(ref: String, g: Graph = graph()): Summary {
         val id = ref.trim().lowercase()
@@ -458,6 +471,7 @@ class Workspace(
     companion object {
         const val DIR = ".issuno"
         private val LOCK_TIMEOUT = 5.seconds
+        private const val SCAN_ATTEMPTS = 3
 
         /** Finds the directory holding `.issuno/`, from [start] upwards. */
         fun discover(fs: FileSystem, start: Path): Path? {
