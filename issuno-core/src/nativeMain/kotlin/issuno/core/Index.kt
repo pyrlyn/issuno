@@ -6,6 +6,7 @@ import okio.ByteString.Companion.toByteString
 import okio.ByteString
 import okio.FileNotFoundException
 import okio.FileSystem
+import okio.IOException
 
 /** A listed item file disappeared before it could be read: the listing is stale and should be taken again. */
 class Vanished(path: String) : RuntimeException("$path vanished while reading")
@@ -164,6 +165,12 @@ class Index private constructor(private val db: Sqlite) : AutoCloseable {
             fs.read(f.path) { readByteString() }
         } catch (e: FileNotFoundException) {
             if (skipVanished) null else throw Vanished(f.path.toString())
+        } catch (e: IOException) {
+            // Windows reports a file another process is renaming or deleting as access denied, not as
+            // missing. Retry with a fresh listing; on the last attempt drop it only if it is really gone.
+            if (!skipVanished) throw Vanished(f.path.toString())
+            if (runCatching { fs.exists(f.path) }.getOrDefault(true)) throw e
+            null
         }
     }
 }

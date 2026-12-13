@@ -104,6 +104,8 @@ class Workspace(
                 break
             } catch (e: Vanished) {
                 attempt++
+                // Give the writer a moment to finish its rename, so the next listing is not stale too.
+                platform.posix.usleep(10_000u)
             }
         }
         return timings.phase("query") {
