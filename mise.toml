@@ -1,0 +1,4 @@
+# Build-time tools only; the shipped binary needs no JVM (SPEC 4.1, 4.25).
+[tools]
+java = "temurin-21"
+cue = "0.18.0"
