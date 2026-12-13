@@ -102,7 +102,7 @@ ready, blocked, reasons[{code, blocking, ref?, message, hint?}], created, update
 | 3 | invalid | dependency cycle, unknown status/type/priority, invalid config, `validate` found errors |
 | 4 | not_found | unknown id, unknown criterion number, missing dependency to remove |
 | 5 | conflict | ambiguous (duplicated) id, lock timeout |
-| 6 | precondition | not initialized, newer `schema_version`, closing a parent with open children, no writable lock directory (`LOCK_UNAVAILABLE`) |
+| 6 | precondition | not initialized, newer `schema_version`, closing a parent with open children, a lock file or lock directory cannot be created (`LOCK_UNAVAILABLE`) |
 | 64 | usage | unknown command or flag, missing argument |
 
 Codes 7 (remote) and 8 (denied) are reserved for sync and permissions (M4, M7).

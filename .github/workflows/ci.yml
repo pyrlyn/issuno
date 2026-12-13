@@ -89,6 +89,9 @@ jobs:
       - name: smoke test the binary on this OS
         if: matrix.runs
         run: sh scripts/e2e-smoke.sh issuno-cli/build/bin/${{ matrix.target }}/releaseExecutable/${{ matrix.bin }}
+      - name: concurrent CLI processes on this OS
+        if: matrix.runs
+        run: sh scripts/e2e-concurrency.sh issuno-cli/build/bin/${{ matrix.target }}/releaseExecutable/${{ matrix.bin }}
       - name: report binary size
         run: ls -l issuno-cli/build/bin/${{ matrix.target }}/releaseExecutable/${{ matrix.bin }} | tee -a "$GITHUB_STEP_SUMMARY"
       - name: upload binary
@@ -127,3 +130,5 @@ jobs:
           (cd issuno-cli && ./build/bin/linuxArm64/debugTest/test.kexe)
       - name: smoke test the binary on this OS
         run: sh scripts/e2e-smoke.sh issuno-cli/build/bin/linuxArm64/releaseExecutable/issuno.kexe
+      - name: concurrent CLI processes on this OS
+        run: sh scripts/e2e-concurrency.sh issuno-cli/build/bin/linuxArm64/releaseExecutable/issuno.kexe

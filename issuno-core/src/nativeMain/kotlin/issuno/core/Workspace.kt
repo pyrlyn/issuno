@@ -92,16 +92,21 @@ class Workspace(
     /** Current state of all items: the graph every query and mutation works on. */
     fun graph(): Graph {
         config
-        val files = timings.phase("scan") { itemFiles() }
-        val scanned = timings.phase("index") {
-            openIndex()?.let { idx ->
-                try {
-                    idx.sync(fs, files, wallMillis())
-                } catch (e: SqliteException) {
-                    indexBroken = true
-                    null
-                }
-            } ?: files.map { (rel, f) -> Index.scan(rel, fs.read(f.path) { readUtf8() }) }
+        var attempt = 1
+        var scanned: List<Scanned>
+        while (true) {
+            // Readers take no lock, so a writer may rename or delete a listed file before it is read. Such a
+            // listing is stale: take it again; the last attempt treats vanished files as deleted.
+            val last = attempt == SCAN_ATTEMPTS
+            val files = timings.phase("scan") { itemFiles() }
+            try {
+                scanned = timings.phase("index") { scan(files, last) }
+                break
+            } catch (e: Vanished) {
+                attempt++
+                // Give the writer a moment to finish its rename, so the next listing is not stale too.
+                platform.posix.usleep(10_000u)
+            }
         }
         return timings.phase("query") {
             val g = Graph(scanned.mapNotNull { it.summary }, config, clock(), scanned.mapNotNull { it.error })
@@ -110,6 +115,16 @@ class Workspace(
             g
         }
     }
+
+    private fun scan(files: Map<String, ItemFile>, skipVanished: Boolean): List<Scanned> =
+        openIndex()?.let { idx ->
+            try {
+                idx.sync(fs, files, wallMillis(), skipVanished)
+            } catch (e: SqliteException) {
+                indexBroken = true
+                null
+            }
+        } ?: files.mapNotNull { (rel, f) -> Index.readOrNull(fs, f, skipVanished)?.let { Index.scan(rel, it.utf8()) } }
 
     fun resolve(ref: String, g: Graph = graph()): Summary {
         val id = ref.trim().lowercase()
@@ -408,7 +423,7 @@ class Workspace(
         val tmp = parent / ".${target.name}.${wallMillis()}.tmp"
         try {
             fs.write(tmp, mustCreate = true) { writeUtf8(text) }
-            fs.atomicMove(tmp, target)
+            atomicReplace(fs, tmp, target)
         } finally {
             fs.delete(tmp, mustExist = false)
         }
@@ -425,13 +440,14 @@ class Workspace(
         val lock = locks / "$name.lock"
         val deadline = wallMillis() + LOCK_TIMEOUT.inWholeMilliseconds
         while (true) {
-            try {
-                fs.write(lock, mustCreate = true) { writeUtf8("${wallMillis()}\n") }
-                break
+            val acquired = try {
+                tryCreateLock(fs, lock)
             } catch (e: IOException) {
-                if (wallMillis() > deadline) conflict("LOCK_TIMEOUT", "lock $lock is held by another process", "if no issuno process is running, delete $lock")
-                platform.posix.usleep(20_000u)
+                precondition("LOCK_UNAVAILABLE", "cannot create lock $lock: ${e.message}", "make $DIR/.cache writable and check available disk space")
             }
+            if (acquired) break
+            if (wallMillis() > deadline) conflict("LOCK_TIMEOUT", "lock $lock is held by another process", "if no issuno process is running, delete $lock")
+            platform.posix.usleep(20_000u)
         }
         try { return block() } finally { fs.delete(lock, mustExist = false) }
     }
@@ -458,6 +474,7 @@ class Workspace(
     companion object {
         const val DIR = ".issuno"
         private val LOCK_TIMEOUT = 5.seconds
+        private const val SCAN_ATTEMPTS = 3
 
         /** Finds the directory holding `.issuno/`, from [start] upwards. */
         fun discover(fs: FileSystem, start: Path): Path? {

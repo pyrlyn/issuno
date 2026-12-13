@@ -1,7 +1,11 @@
 package issuno.core
 
 import okio.FileSystem
+import okio.ForwardingFileSystem
+import okio.IOException
 import okio.Path
+import okio.Sink
+import okio.Source
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -136,6 +140,33 @@ class WorkspaceTest {
         assertEquals(setOf(a.id, "is-zz9"), w.graph().items.map { it.id }.toSet())
     }
 
+    /** A writer renames a file after a reader listed it: the reader lists again instead of failing. */
+    @Test
+    fun aFileRenamedWhileReadingIsFoundUnderItsNewName() {
+        val w = ws()
+        val a = w.create(NewItem("Before")).summary
+        w.create(NewItem("Other"))
+        w.close()
+        val old = w.dir / a.path
+        val new = w.dir / "items" / "${a.id} - After.md"
+        val racing = object : ForwardingFileSystem(fs) {
+            var armed = true
+            override fun source(file: Path): Source {
+                if (armed && file == old) {
+                    armed = false
+                    delegate.atomicMove(old, new)
+                }
+                return super.source(file)
+            }
+        }
+        fs.deleteRecursively(w.dir / ".cache")
+        val r = Workspace(racing, w.root, clock = { clock }, actorProvider = { "alice" }).also { opened += it }
+        val g = r.graph()
+        assertFalse(racing.armed, "the rename happened during the read")
+        assertEquals(2, g.items.size)
+        assertEquals("items/${a.id} - After.md", g.one(a.id)!!.path)
+    }
+
     @Test
     fun duplicateIdsAreAmbiguousAndReported() {
         val w = ws()
@@ -185,6 +216,37 @@ class WorkspaceTest {
         val w = ws(mode = IdMode.COUNTER)
         assertEquals(listOf("is-1", "is-2", "is-3"), (1..3).map { w.create(NewItem("n$it")).summary.id })
         assertFalse(fs.exists(w.dir / ".cache" / "locks" / "id.lock"), "the lock is released")
+    }
+
+    @Test
+    fun exclusiveLockIsPresenceOnlyAndDoesNotOverwriteAnExistingLock() {
+        val w = ws()
+        val lock = w.dir / ".cache" / "locks" / "id.lock"
+        fs.createDirectories(lock.parent!!)
+        assertTrue(tryCreateLock(fs, lock))
+        assertEquals(0L, fs.metadata(lock).size)
+        assertFalse(tryCreateLock(fs, lock))
+        assertEquals(0L, fs.metadata(lock).size)
+        fs.delete(lock)
+        assertTrue(tryCreateLock(fs, lock))
+    }
+
+    @Test
+    fun lockCreationIoFailureIsNotReportedAsContention() {
+        val w = ws()
+        val lock = w.dir / ".cache" / "locks" / "id.lock"
+        val denied = object : ForwardingFileSystem(fs) {
+            override fun sink(file: Path, mustCreate: Boolean): Sink {
+                if (file == lock) throw IOException("injected creation failure")
+                return super.sink(file, mustCreate)
+            }
+        }
+        val other = Workspace(denied, w.root, clock = { clock }, actorProvider = { "alice" }).also { opened += it }
+        val failure = assertFailsWith<IssunoException> { other.create(NewItem("Must not be created")) }
+        assertEquals("LOCK_UNAVAILABLE", failure.code)
+        assertEquals(Exit.PRECONDITION, failure.exit)
+        assertFalse(fs.exists(lock))
+        assertTrue(w.graph().items.isEmpty())
     }
 
     @Test
