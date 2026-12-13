@@ -28,12 +28,24 @@
    - 4.12 Unified UI: TUI and web
    - 4.13 Reconciling conflicting decisions
    - 4.14 Kotlin/Native architecture
-   - 4.15 Operational contracts and acceptance scenarios
+   - 4.15 Non-functional requirements
+   - 4.16 Security and threat model
+   - 4.17 Configuration reference and precedence
+   - 4.18 Format conventions and schema versioning
+   - 4.19 Errors and exit codes
+   - 4.20 Logging and observability
+   - 4.21 Offline behavior and degraded modes
+   - 4.22 Testing strategy
+   - 4.23 Accessibility
+   - 4.24 Language policy
+   - 4.25 Packaging, distribution and CI
+   - 4.26 Operational contracts and acceptance scenarios
 5. Licenses and clean‑room implementation plan
 6. Implementation phases
 7. Open questions
 8. Reference links
 9. Rule for agents: keep improving this specification
+10. Glossary
 
 ---
 
@@ -58,8 +70,10 @@ The result: one `issuno` binary, one `.issuno/` folder in the repository, one da
 | CCPM | PM process for Claude Code: PRDs, epics, GitHub Issues, parallel agents | Bash, Markdown, Agent Skill | MIT, © 2025 Ran Aroussi | https://github.com/automazeio/ccpm |
 | Backlog.md | Tasks as Markdown in git, TUI and web kanban | TypeScript, Bun, React 19 | MIT, © 2025 Backlog.md (author Alex Gavrilescu) | https://github.com/MrLesk/Backlog.md |
 | Beads (`bd`) | Task graph and memory for agents | Go, embedded Dolt | MIT, © 2025 Beads Contributors | https://github.com/steveyegge/beads |
-| Task Master | AI task management from PRDs, MCP | Node.js | MIT + Commons Clause, © 2025 Eyal Toledano, Ralph Khreish | https://github.com/eyaltoledano/claude-task-master |
+| Task Master | AI task management from PRDs, MCP | Node.js | **MIT + Commons Clause** (not plain MIT; a source-available license with a no-sell condition), © 2025 Eyal Toledano, Ralph Khreish | https://github.com/eyaltoledano/claude-task-master |
 | groma.md | Deterministic C4 architecture map in Markdown | TypeScript, Bun | MIT, © 2026 Alex Gavrilescu | https://github.com/MrLesk/groma.md |
+
+Licensing note: Task Master is the only source that is not plain MIT. Its license adds the Commons Clause condition, which removes the right to "Sell" the software (including hosting or support services whose value comes substantially from it); the Commons Clause is not an OSI-approved open source license. Issuno therefore uses **no Task Master code, prompts, rule files, schemas, texts or assets**, and reimplements only publicly documented behavior from scratch. See section 5.1.
 
 groma.md live demo: https://mrlesk.github.io/groma.md/architecture/auto/?view=iso&hide=
 
@@ -205,7 +219,7 @@ Embedded Dolt is not available for Kotlin/Native. Issuno replaces it with files 
 | VS Code extension | Kanban, task details, editing, AI actions in the sidebar | `apps/extension` |
 | Cross-context moves and model roles | Moving work between tag contexts can involve prerequisites; main, research and fallback models have separate roles and configuration | [Task workflow and models](https://github.com/eyaltoledano/claude-task-master/blob/c0c98d367c55296bfe69e65680625b6db437af02/README.md) |
 
-The Commons Clause license forbids selling Task Master and, according to `docs/licensing.md`, building competing products on its code. Therefore Issuno takes only the **ideas** of the features and writes everything from scratch, without copying code, prompts, rule files or assets (section 5).
+The license is MIT + Commons Clause: the Commons Clause forbids selling Task Master, and its `docs/licensing.md` also lists building competing products based on its code as not allowed. Therefore Issuno takes only the **ideas** of the features, as publicly documented, and writes everything from scratch, without copying code, prompts, rule files, config schemas or assets (sections 1.2 and 5.1).
 
 ### 2.5 groma.md
 
@@ -386,7 +400,9 @@ A union of Beads and the others; the `deps` field in the frontmatter is a list o
 
 ```
 .issuno/
-  config.yml              # project, statuses, labels, id_mode, sync, ai, ui, hooks
+  config.yml              # project, statuses, labels, id_mode, sync, ai, ui, hooks (committed; section 4.17)
+  config.local.yml        # personal overrides, never committed (in .gitignore)
+  prompts/                # optional overrides of the built-in AI prompt texts (section 4.9)
   items/                  # tasks (all tags), one file per task
     is-a1b2 - Add login form.md
     is-a1b2.1 - Validate email.md
@@ -498,7 +514,7 @@ Format rules:
 
 - **Reading**: on startup the files are scanned and the SQLite index is updated incrementally by mtime and content hash. `--watch` and the web server watch the file system.
 - **Writing**: every change (1) rewrites the file atomically (write to a temporary file and rename), (2) updates `field_updated_at`, (3) appends a line to `oplog/<client-id>.jsonl`: `{ts, client, op, id, field, from, to}`, (4) with `auto_commit`, makes a git commit with the message `issuno: <op> <id> <title>`.
-- **Merging**: `issuno merge-driver` is registered as a git merge driver for `.issuno/**/*.md`. For independent frontmatter fields, preserve the changed fields from each side. A comparable `field_updated_at` can resolve a concurrent scalar update only for a field with an explicit newest-value policy; dependency and acceptance-criteria conflicts follow section 4.15.1. Set-like lists merge against the common base, including recorded deletions; the body is merged by section, and when the same section was changed concurrently, both versions are kept with a conflict marker and the task gets the `conflict` label. Op-log files are append-only and each client has its own, so they never conflict themselves.
+- **Merging**: `issuno merge-driver` is registered as a git merge driver for `.issuno/**/*.md`. For independent frontmatter fields, preserve the changed fields from each side. A comparable `field_updated_at` can resolve a concurrent scalar update only for a field with an explicit newest-value policy; dependency and acceptance-criteria conflicts follow section 4.26.1. Set-like lists merge against the common base, including recorded deletions; the body is merged by section, and when the same section was changed concurrently, both versions are kept with a conflict marker and the task gets the `conflict` label. Op-log files are append-only and each client has its own, so they never conflict themselves.
 - **Across branches** (Backlog.md): `issuno` reads tasks from active branches (`git ls-tree`, without checkout), shows where a task was last changed, and takes those ids into account when issuing new ones.
 - **Worktree**: linked worktrees of one local Git checkout share the index and claim registry in its Git common directory. Independent clones of the same remote do not share either.
 - **Locks**: a file lock for id issuance and for leases; a lease is written both to the file (for visibility in git) and to the index.
@@ -507,7 +523,7 @@ Format rules:
 
 ### 4.6 CLI
 
-A single binary `issuno` (short alias `is`). Common flags: `--json` (machine output, stable schema), `--plain` (plain text for agents, no color or borders), `--watch` (redraw on changes), `--tag <t>`, `--root <path>`, `--quiet`, `--yes`. Exit code 0/1/2 (ok/error/nothing to do). Shell completion for bash, zsh, fish, PowerShell.
+A single binary `issuno` (short alias `is`). Common flags: `--json` (machine output, stable schema), `--plain` (plain text for agents, no color or borders), `--watch` (redraw on changes), `--tag <t>`, `--root <path>`, `--quiet`, `--yes`. Exit codes: 0/1/2 (ok/error/nothing to do), extended in section 4.19. Shell completion for bash, zsh, fish, PowerShell.
 
 | Group | Commands | Source of the idea |
 |---|---|---|
@@ -595,7 +611,7 @@ Two modes, switched in `config.yml: ai.mode`:
 - `agent` (the default): Issuno does not call models. The commands `prd parse`, `decompose`, `expand`, `complexity analyze`, `research` hand the agent a structured assignment (context + a JSON schema for the response), and the agent returns the result through `decompose_save` / `complexity_save` or `--from-file`. Issuno validates it (cycles, references, required fields) and saves it. This is how CCPM works, and it is compatible with any agent.
 - `builtin`: Issuno calls the model itself. Roles `main`, `research`, `fallback` (an idea from Task Master). Providers via Ktor HTTP: Anthropic, OpenAI-compatible ones (OpenAI, OpenRouter, Ollama, LM Studio, Azure), Google, Perplexity (research), as well as running local agent CLIs (`claude -p`, `codex exec`, `gemini`) as providers. Token and cost accounting in `reports/ai-usage.jsonl`, `issuno ai usage`.
 
-AI operations: parse-prd (N tasks with deps, priority, details, test strategy), expand (subtasks, taking the complexity report into account), complexity (1–10, recommended number of subtasks, rationale), research (a question + the context of items and files, saved to a note), scope up/down, update-from (rewrite the tasks after N when the course changes), response language (`ai.language`). All prompts are Issuno's own, versioned in the binary, and can be overridden by files in `.issuno/prompts/`.
+AI operations: parse-prd (N tasks with deps, priority, details, test strategy), expand (subtasks, taking the complexity report into account), complexity (1–10, recommended number of subtasks, rationale), research (a question + the context of items and files, saved to a note), scope up/down, update-from (rewrite the tasks after N when the course changes), response language (not configurable in 1.0: generated text is English, see section 4.24). All prompts are Issuno's own, versioned in the binary, and can be overridden by files in `.issuno/prompts/`.
 
 ### 4.10 Agent scenarios
 
@@ -684,10 +700,39 @@ Live updates: the server watches the `.issuno/` files and the op-log; any change
 | 18 | **Memory** | Memory entries and compaction summaries, KV | Beads |
 | 19 | **History** | Event feed per project and per task, filter by author (human/agent) | Beads audit, groma time machine |
 | 20 | **Workspace** | Multiple projects (monorepo or superproject): summary and navigation | Backlog workspaces |
-| 21 | **Settings** | Statuses, labels, id mode, sync, AI providers and roles, tests, hooks, agents, theme, language | all |
+| 21 | **Settings** | Statuses, labels, id mode, sync, AI providers and roles, tests, hooks, agents, theme | all |
 | 22 | **Init wizard** | Step-by-step setup, import from CCPM/Backlog/Beads/Task Master/groma | Backlog init, TM init |
 
-Common elements: command palette and search (Ctrl K / `/`), keyboard shortcut help (`?`), toasts, a health indicator (index, sync, duplicate ids), a branch indexing indicator, light/dark/high-contrast themes, i18n (Russian and English from the first release), "open in editor", links with state in the URL (web), and all actions are available by both mouse and keyboard.
+Common elements: command palette and search (Ctrl K / `/`), keyboard shortcut help (`?`), toasts, a health indicator (index, sync, duplicate ids), a branch indexing indicator, light/dark/high-contrast themes, English-only UI text kept in one string layer (section 4.24), accessibility requirements from section 4.23, "open in editor", links with state in the URL (web), and all actions are available by both mouse and keyboard.
+
+#### Design source of truth (Figma)
+
+The visual design lives in the Figma file **Issuno — UI**: https://www.figma.com/design/coymZROnrdqlV0JJtpwRT5/Issuno-%E2%80%94-UI (file key `coymZROnrdqlV0JJtpwRT5`). It is the source of truth for **layout, components, tokens and visual states**; this specification remains the source of truth for **behavior, data, commands and the list of screens**. When they disagree, the change that resolves it updates both in the same pull request or Figma edit, and records the decision here (or in section 7 while it is open). Agents and people who add screens follow the rules on the file's "For agents" page (check this specification first; do not delete others' work; build from the shared components and variables; label every frame with its spec section; mark a block "Proposal" if this specification has no section for it yet; keep the contribution log).
+
+State of the file when reviewed (2026-12-13): the file is a wireframe set. Most web screens are block wireframes with titles and short descriptions rather than finished designs; the Architecture map (page 07) and the terminal view (page 08) are built from the Pyrlyn UI kit and TUI kit components and have many states. The file is read through its API and edited only in Figma; this repository does not copy its contents beyond the mapping below.
+
+**Mapping of Figma pages to screens in this specification**
+
+| Figma page | Spec screen (table above) | What the design shows | Difference or gap |
+|---|---|---|---|
+| Foundations | Theme tokens, common elements | Color variables in Light and Dark modes (canvas, surface, sunken, border, text, accent, status colors, priority, dependency wire), a type ramp from Display to Mono, spacing and radius scales | The spec requires light, dark and **high-contrast** themes (4.12, 4.23); high-contrast is not in the file. Status colors cover todo, in-progress, review, done, blocked; the status categories in 4.4 also include ready (computed), deferred and cancelled. Only one priority color token exists, while the spec has P0–P4 |
+| Components | Shared widgets (cards, badges, buttons, menu) | Status badge, button, task card, wireframe block, menu | Not yet listed here; the spec has no component inventory beyond screen contents. Add one when the first screens are implemented |
+| 01 Task board | 2 Board | Filter bar (status, assignee human or agent, label, epic, priority, "ready only", search), columns by status with counts, task cards (id, title, assignee, dependency count, priority), quick add per column, bottom bar (counts by status, what each agent is working on, recent changes) | Swimlanes, drag-and-drop states, lease badge with timer, GitHub number badge, subtask and criteria progress on the card (screen 2) are not drawn. The bottom bar overlaps with screen 1 (Overview) |
+| 02 List / table | 3 List | Dense table: ID, title, status, priority, assignee, epic, depends on | Grouping, bulk actions, saved views and the split view are not drawn on this page (saved views appear on page 09) |
+| 03 Task detail | 4 Item detail | Main column: title and status, description, acceptance criteria, plan and assignee notes, discussion and activity. Side column: fields, dependencies, subtasks, GitHub issue, history. Actions: Link, Edit, Start work | Not drawn: streams, map links, linked documents and decisions, questions and answers, changed files, AI actions, worktree and branch. "Start work" corresponds to claiming (`take` / `ready --claim`, 4.6); the meaning of "Link" is not specified |
+| 04 Dependency graph | 5 Graph / Flow | Filters (epic, status, depth, ready only, find cycles), the DAG with critical path highlighted, selected-node panel (what blocks it, what it unblocks, path to the nearest ready task), graph issues (cycles, dangling dependencies, tasks without an epic), Layout and Critical path buttons | Not drawn: the "next task" explanation and export to DOT/Mermaid/SVG. The graph-issues panel and the Layout control have no counterpart in screen 5 |
+| 05 Epics & PRD | 7 PRDs and epics | Epic list with progress, open tasks, blockers and linked PRD; PRD editor with sections and versions; task breakdown proposed by the agent (with complexity and dependencies) that a person accepts, edits or rejects; breakdown tree; epic progress. Actions: Import PRD, Break PRD into tasks | Not drawn: streams, worktree, sync state, publish and merge buttons. Not in the spec: PRD versions, an explicit accept/edit/reject review of an agent-proposed breakdown, "Import PRD" (the CLI has `prd new` and `prd parse`) |
+| 06 GitHub Issues sync | 13 Sync | Connection (repository, access, direction push only / pull only / both, what to sync), last sync summary, task-to-issue mapping table, conflicts with both versions shown, sync log. Actions: Settings, Sync now | The spec has no sync direction setting (4.8, 4.17 describe two-way sync and a conflict policy); the design has no dry-run plan, queue of pending changes or other trackers |
+| 07 Architecture map | 6 Map | Iso (default), 2D and Layers views; hidden levels; tags filter; focus on each element type (actors, system, container, component, external system); search; revision picker (time machine); collapsed panels; dark theme. The first wireframe is marked superseded | The frames shown do not include task pins, progress rings, the work heat map or agent lease badges, which are the spec's main addition over groma.md (4.11, screen 6) |
+| 08 Terminal view (TUI) | The TUI side of screens 2, 3, 4 and the command palette | Board and command palette built from TUI kit components (tabs, trees, tables, badges, status bar, key hints); an earlier hand-drawn board is marked superseded | Only two of the TUI screens are drawn. The spec names Mosaic as the TUI library (4.12) while the design uses the "Pyrlyn TUI Kit" component vocabulary, and the web mockup's sidebar has a "Terminal" entry that the spec does not describe |
+| 09 Task workflow examples | Screen 3 (saved views, blockers) and screen 4 (blocked item) | List with saved views and a blockers panel; item detail showing it is blocked by a dependency | The spec mentions saved views (screen 3) and a blocked icon (screen 2) but does not describe a blockers panel or the blocked state of the detail screen |
+| For agents | Section 9 (rule for agents) | Contribution rules and log for the Figma file | Section 9 only covers this document; it does not say that UI changes must update the Figma file. This subsection adds that (see above) |
+
+**Spec screens with no design in the file**: 1 Overview, 8 Milestones, 9 Drafts, 10 Documents, 11 Decisions, 12 Agents, 14 Complexity, 15 Research, 16 Statistics, 17 Formulas and molecules, 18 Memory, 19 History, 20 Workspace, 21 Settings, 22 Init wizard. Also absent: empty, loading, error, mobile or narrow-width, high-contrast and keyboard-focus states for the screens that do exist (the file's own rules ask for such states next to each main frame), the command palette on the web, and the "needs attention" indicators (expired leases, sync conflicts, human gates).
+
+**Design elements with no counterpart in the spec**: sync direction (push only, pull only, both); PRD versions; accept/edit/reject of agent-proposed breakdowns; "Import PRD"; the detail screen's "Link" action; the graph's "Layout" control and graph-issues panel; the "Terminal" entry in the web sidebar; the bottom bar of the board. Each is either added to the spec when accepted or removed from the design; see open questions 21–25.
+
+**Naming differences to settle**: the mockups show ids as `ISS-21` (a counter style with prefix `ISS`) and assignees as `@agent-1`, while the spec's default id mode is `hash` with prefix `is` (4.4, open question 9) and writes actors as `agent:<name>` (4.18). The file's cover page also links to an external draft of the UI section instead of this repository; it should point to this section.
 
 Keyboard shortcuts (shared between the TUI and the web): `1…9` — screens, `n` — new task, `e` — edit, `m` — move status, `c` — comment, `a` — check off a criterion, `d` — dependency, `t` — take (claim), `g` — graph, `/` — search, `?` — help, `q` — back/exit.
 
@@ -749,17 +794,282 @@ Keyboard shortcuts (shared between the TUI and the web): `1…9` — screens, `n
 | Processes (git, tests, agents) | `platform.posix` (fork/exec, CreateProcess on Windows) or a library like kommand | — |
 | File watching | FSEvents (macOS), inotify (Linux), ReadDirectoryChangesW (Windows) via cinterop | with a polling fallback |
 
-**Testing**: shared tests in `commonTest`; golden files for the format; property tests for the merge driver and the op-log; contract tests for `TrackerAdapter` with recorded API responses; e2e CLI tests on temporary git repositories; TUI screenshot tests (terminal buffer snapshots) and Playwright tests for the web.
+**Testing** (full strategy in section 4.22): shared tests in `commonTest`; golden files for the format; property tests for the merge driver and the op-log; contract tests for `TrackerAdapter` with recorded API responses; e2e CLI tests on temporary git repositories; TUI screenshot tests (terminal buffer snapshots) and Playwright tests for the web.
 
-**Distribution**: GitHub Releases with binaries, a Homebrew tap, an install script, Scoop/winget, an optional npm wrapper (as in Beads).
+**Distribution** (details in section 4.25): GitHub Releases with binaries, a Homebrew tap, an install script, Scoop/winget, an optional npm wrapper (as in Beads).
+
+### 4.15 Non-functional requirements
+
+The numbers below are **initial targets**, not measurements. They exist so that every phase has something concrete to be tested against; M0 and M2 must calibrate them on real hardware and record the measured values in this section. A phase that misses a budget fixes the code or amends the budget here with a reason, never by silently skipping the check.
+
+| Area | Initial target | Notes |
+|---|---|---|
+| Startup | `issuno --version` and `issuno list --json` on a warm index: under 100 ms on a laptop-class machine | Native binary, no runtime warm-up; no index rebuild on the hot path |
+| Index scale | Comfortable up to 10,000 items; usable (degraded but correct) up to 50,000 | Full reindex of 10,000 items in single-digit seconds; incremental update proportional to the number of changed files |
+| Query latency | `ready`, `next`, `list` with filters: under 200 ms at 10,000 items | Served from the SQLite index (4.5) |
+| Graph size | Dependency graph rendering and critical path for 5,000 nodes without freezing the UI | Layout is computed off the UI thread; the web view may virtualize |
+| Memory | Under 250 MB resident for the CLI and under 500 MB for `web` + watch at 10,000 items | Streaming parse of files; no whole-repository string in memory |
+| Binary size | A budget per target is set at M0 (the web assets are the largest part); growth above the budget needs a note in the PR | Report size in CI on every build |
+| Web UI | First load of the embedded bundle under 2 MB compressed; Board interaction (move a card) feels instant on 1,000 items | Final numbers depend on open question 1 |
+| Live updates | A change made by the CLI, an agent or `git pull` shows up in the TUI and the web UI within 1 second | Via the file watcher (4.14), with the polling fallback |
+| Footprint on idle | `web` and `mcp` over HTTP use no measurable CPU when nothing changes | Event-driven watching, no busy loops |
+
+**Reliability and durability**
+
+- Every write is atomic (temporary file + rename, 4.5). A crash or power loss leaves either the old or the new file, never a partial one. The op-log is append-only; a torn last line is detected and ignored on read, and `doctor` reports it.
+- All commands that change several files (for example `epic merge`, `sync pull`, `migrate`) either complete or leave the repository in a state that `doctor` can repair; multi-file operations write a small intent record in `.cache/` first so an interrupted run can be resumed or rolled back.
+- The index is disposable: if it is missing, corrupt or from another schema version, it is rebuilt automatically from the files (4.18).
+- Concurrent processes (several agents, the web server, a TUI) are safe by construction: locks as in 4.5, short critical sections, and lock timeouts that fail with a clear error instead of hanging (4.19).
+
+**Determinism and diff quality**
+
+- Serialization is byte-stable: fixed frontmatter key order, fixed list order where order carries no meaning (sorted), LF line endings, trailing newline. Re-saving an unchanged item produces no diff.
+- Machine output (`--json`) is stable in key order and has a documented schema (4.18).
+
+**Portability**
+
+- File names derived from titles are sanitized for all three operating systems: forbidden characters replaced, reserved Windows names avoided, trailing dots and spaces stripped, length capped (the cap keeps the full path well under the Windows limit); the id always stays at the start of the name.
+- Case-insensitive file systems (macOS default, Windows) must not cause two items to collide; the id, not the title, is the identity.
+- Paths in stored fields (`references`, `modified_files`, `source_refs`) always use `/` and are relative to the repository root.
+- Windows (`mingwX64`) support level (first-class or best-effort) is an open question (item 15 in section 7).
+
+### 4.16 Security and threat model
+
+Issuno stores text that other people and agents write, runs commands on behalf of the user, talks to the network and exposes local servers. This section lists what must be protected and the minimum rules the implementation follows. Details of each rule are refined in the phase that implements it.
+
+**Assets**: the repository contents and history; the user's tokens and API keys; the user's machine (commands Issuno can start); the integrity of the task data agents rely on.
+
+**Trust boundaries**: (1) content of items, comments, PRDs and imported issues is **untrusted input**, even in a private repository, because it can come from contributors, from GitHub, or from an agent that read a web page; (2) a repository's `.issuno/config.yml`, formulas and prompt overrides can change what Issuno executes, so they are **untrusted until the user trusts them**; (3) MCP clients are semi-trusted: they act for the user but may be steered by injected text.
+
+| Threat | Required mitigation |
+|---|---|
+| **Prompt injection** through item bodies, comments, synced GitHub issues, or research results that an agent then reads | MCP and `--plain` output mark user-authored and externally sourced text as data (clearly delimited, with its origin and author); the `prime` and `issuno://guide` texts tell agents to treat it as untrusted; Issuno never executes, evaluates or follows instructions found in item text; text that came from outside the repo (GitHub, research) carries an `origin: external` flag that survives edits until a human clears it |
+| **Repository-supplied commands** (`on_status_change` hooks, the `test` command, formulas with shell steps, `agents install` hooks) | Disabled by default in a freshly cloned repository. Commands run only after the user explicitly trusts the current command set (a per-user trust record keyed by repository path and a hash of the commands, stored outside the repository); any change to the commands requires trust again. Commands run without a shell by default, with an argument list, in the repository root, with a timeout and a scrubbed environment (no tokens unless the command is declared to need them) |
+| **MCP tool misuse** (an agent deleting or rewriting too much) | Tiers (4.7) are for context economy, not security, so permissions are separate: `--read-only` mode, an allow/deny list of tools in config, destructive tools (`rm`, bulk edit, `sync push`, `epic merge`) marked as destructive in their MCP annotations, a per-call item limit on bulk operations, and every MCP write recorded in the op-log with the client name so it can be audited and reverted (`history`, `restore`) |
+| **Local server attacks** (web UI and MCP over HTTP reachable from a browser or the network) | Bind to `127.0.0.1` by default; check the `Host` and `Origin` headers (DNS-rebinding and cross-site request protection) on REST, WebSocket and `/mcp`; state-changing requests need a per-session token; binding to a non-loopback address requires an explicit flag and an authentication token; no permissive CORS |
+| **GitHub token handling** | Token sources in order: `GITHUB_TOKEN`, credential store, `gh auth token` (as in 4.8). Minimum scope: issues read/write and metadata for the target repository only (a fine-grained token is recommended). The token is never written into `.issuno/`, the op-log, logs, error messages, `--json` output or MCP responses; it is not passed on a command line (visible in process lists); HTTP debug logs strip the `Authorization` header |
+| **AI provider keys** | Read from environment variables or the OS credential store, never from a committed file; `doctor` fails if a key-looking value is found in `config.yml`. `builtin` AI sends item text to a third-party provider, so it needs explicit opt-in per provider, and the config can restrict which item fields or tags may be sent |
+| **Secret leakage into items and GitHub** | A redaction pass (known token formats, private key headers, high-entropy strings next to words like `password` or `token`) runs on logs, support reports, notes written by tools, and on text before `sync push`. When the target repository is public, `sync push` warns and requires confirmation if redaction matched. Redaction is best-effort and documented as such |
+| **Path traversal and symlinks** | Item ids and titles cannot produce paths outside `.issuno/`; stored file references are resolved against the repository root and rejected if they escape it; symlinks inside `.issuno/` are not followed for writes; importers (`migrate`) and archive extraction validate every path |
+| **XSS and injection in the web UI** | Markdown is rendered through a sanitizer (no raw HTML or script, no `javascript:` links); Mermaid runs in its strict mode; a Content-Security-Policy forbids inline scripts and external origins; all assets are embedded, none loaded from a CDN |
+| **Supply chain** | Dependencies pinned with checksum verification; a dependency-license policy (5.2); releases published with checksums and signatures and an SBOM (4.25); the install script verifies the checksum before installing and never needs `sudo` by default |
+| **Malicious input files** | The parser has size limits for files and fields, depth limits for YAML, and is fuzz-tested (4.22); a malformed file is reported with its path and skipped, it does not crash the index |
+
+**Telemetry**: none. Issuno does not send usage data anywhere. Network traffic happens only to hosts the user configured (GitHub, other trackers, AI providers). Whether even opt-in telemetry will ever be added is an open question (section 7).
+
+### 4.17 Configuration reference and precedence
+
+**Layers**, from lowest to highest priority; a higher layer overrides a lower one key by key:
+
+1. Built-in defaults.
+2. User-level file: `$XDG_CONFIG_HOME/issuno/config.yml` (default `~/.config/issuno/config.yml`); on Windows `%APPDATA%\issuno\config.yml`.
+3. Project file `.issuno/config.yml`, committed and shared by the team.
+4. Personal project file `.issuno/config.local.yml`, ignored by git.
+5. Environment variables `ISSUNO_<SECTION>_<KEY>` (for example `ISSUNO_SYNC_CONFLICT=local`).
+6. Command-line flags.
+
+Rules:
+
+- Lists replace, they do not merge, except where a key is documented as additive (for example `labels`).
+- Keys that make Issuno **execute something** (`hooks`, `test.command`, formula shell steps) are honored from layers 3 and 4 only after the trust step in 4.16; from layers 2, 5 and 6 they are honored directly because they come from the user.
+- Secrets (tokens, API keys) are not valid in layers 3 and 4; `doctor` and `config set` refuse them (4.16).
+- Unknown keys produce a warning and are kept (forward compatibility, 4.3); invalid values are an error with the key path and the accepted values (exit code 3, 4.19).
+- `issuno config list --show-origin` prints each effective value with the layer it came from; `issuno config explain <key>` prints the type, default, allowed values and description; the schema of the config is generated from the same definitions as the validation, so docs, validation and the settings screen cannot drift.
+
+**Key reference** (initial; the generated reference in the documentation is authoritative once it exists):
+
+| Key | Type / values | Default | Meaning |
+|---|---|---|---|
+| `schema_version` | integer | set by `init` | Format version of `.issuno/` (4.18) |
+| `project.name`, `project.prefix` | string | repository name, `is` | Display name and id prefix (open question 9) |
+| `id_mode` | `hash` \| `counter` | `hash` | Identifier scheme (4.4) |
+| `zero_padded_ids` | boolean or width | off | Only for `counter` |
+| `statuses` | list of {name, category} | defaults in 4.4 | Every status needs a category |
+| `labels` | list | empty | Known labels (additive across layers) |
+| `default_status` | status name | `backlog` | Status of new items |
+| `auto_commit` | boolean | off | Commit after each change (4.5) |
+| `bypass_git_hooks` | boolean | off | Use `--no-verify` for auto-commits |
+| `sync.<tracker>.*` | map | disabled | Repository, label mapping, `conflict` policy (4.8) |
+| `sync.conflict` | `ask` \| `local` \| `remote` \| `newest` | `ask` (in non-interactive runs an unresolved conflict is recorded and independent items continue) | Policy for fields without remote timestamps; `newest` is explicit opt-in and only usable with comparable timestamps (4.8) |
+| `ai.mode` | `agent` \| `builtin` | `agent` | 4.9 |
+| `ai.roles.<role>` | provider + model | unset | `main`, `research`, `fallback` |
+| `ai.redact` | boolean | on | Apply redaction before sending text to a provider (4.16) |
+| `ui.theme` | `auto` \| `light` \| `dark` \| `high-contrast` | `auto` | 4.12, 4.23 |
+| `ui.ascii` | boolean | off | ASCII-only glyphs in the TUI (4.23) |
+| `web.port`, `web.open` | integer, boolean | 6420, off | Web server (4.6) |
+| `mcp.tier` | `core` \| `standard` \| `all` | `standard` | 4.7 |
+| `mcp.read_only`, `mcp.allow`, `mcp.deny` | boolean, tool lists | off | Permissions (4.16) |
+| `hooks.on_status_change` | command list | none | Needs trust (4.16) |
+| `test.command` | argument list | none | Used by `test run` and `autopilot` |
+| `log.level`, `log.format` | level, `text` \| `json` | `warn`, `text` | 4.20 |
+
+Paths and `$EDITOR`: `open in editor` uses `$VISUAL`, then `$EDITOR`, then a platform default. Color follows `NO_COLOR` and `--color auto|always|never`.
+
+### 4.18 Format conventions and schema versioning
+
+**Conventions** (apply to every file under `.issuno/`):
+
+- Encoding UTF-8 without BOM, LF line endings (the repository sets `.gitattributes` entries for `.issuno/**` so Windows checkouts do not rewrite them), text normalized to NFC.
+- Timestamps are UTC, RFC 3339, written with a `Z` suffix and second precision; durations use a compact form (`30m`, `90d`). Display converts to local time.
+- Ids are lowercase ASCII; titles may contain any Unicode but are sanitized for file names (4.15).
+- Actors are strings of the form `name` for people and `agent:<name>` for agents; the actor of a change comes from `git config user.name` or the MCP client info, and can be overridden with `ISSUNO_ACTOR`.
+- `issuno init` and `doctor` register the git merge driver (4.5), which needs both a `.gitattributes` line (committed) and a git config entry (local, per clone); `doctor` reports a clone where only the first half exists, because merges would silently fall back to git's text merge.
+
+**Schema versioning**
+
+- `config.yml` carries an integer `schema_version`. Within one version the format changes only additively: new optional fields and new sections. Unknown fields are preserved (4.3), so an older binary does not destroy newer data.
+- A breaking change increments the version and ships with a migration. `issuno upgrade-format` (4.6) shows a dry run by default, requires a clean git tree, rewrites files in one pass, writes one commit, and keeps the previous versions recoverable through git. It is idempotent.
+- A binary refuses to **write** a repository with a higher `schema_version` than it knows (read-only commands still work with a warning) and refuses to **merge** files of different versions in the merge driver, to avoid mixed-format files. A binary that finds a lower version offers the upgrade and does not upgrade implicitly.
+- The op-log lines and the sync cache carry their own version. The SQLite index stores its own schema version and is **rebuilt, never migrated**.
+- The machine interfaces are versioned separately: every `--json` document has a `schema` field (for example `issuno.item/1`); fields are only added within a version; removing or renaming one needs a new version, and the old one is supported for at least two minor releases with a deprecation warning on stderr. MCP tool input and output schemas follow the same policy; the tool list is part of the guide resource (4.7).
+- A compatibility table (binary version → supported `schema_version` range) is kept in the documentation and checked in CI against the golden files (4.22).
+- This is separate from `issuno migrate`, which imports other tools' data into Issuno's format (4.3).
+
+### 4.19 Errors and exit codes
+
+The existing contract is 0 (ok), 1 (error) and 2 (nothing to do). Section 4.6 keeps those and adds specific codes, so scripts and agents can react without parsing text:
+
+| Code | Name | Meaning |
+|---|---|---|
+| 0 | ok | Success |
+| 1 | error | Unexpected failure (a bug or an unclassified error) |
+| 2 | nothing | Valid request, nothing to do (empty `ready`, no changes to sync) |
+| 3 | invalid | Data fails validation: dependency cycle, missing field, bad value, invalid config |
+| 4 | not_found | An item, document or element does not exist |
+| 5 | conflict | The operation conflicts with current state: item already claimed, merge or sync conflict, id collision, lock timeout |
+| 6 | precondition | A precondition is not met: not initialized, dirty git tree where a clean one is required, unsupported `schema_version`, missing `git` |
+| 7 | remote | Network or tracker failure: offline, rate limit, authentication rejected, remote error |
+| 8 | denied | Refused by policy: untrusted repository commands, read-only mode, tool on the deny list, confirmation declined |
+| 64 | usage | Invalid command line (unknown flag, missing argument) |
+
+**Error shape.** With `--json`, errors go to stdout as a document with `schema`, `error.code` (a stable string such as `ITEM_NOT_FOUND`), `error.message`, optional `error.hint` (the next thing to try) and `error.details`. Without `--json`, the message goes to stderr as one line plus an optional hint line; stdout carries only data. MCP tools return the same document as a tool error, so one code table serves the CLI, REST (mapped to HTTP statuses) and MCP.
+
+Rules:
+
+- Messages say what failed, on which id or path, and what to do; they never contain tokens or full environment dumps.
+- Stack traces and internals appear only with `--debug` (4.20).
+- Batch commands (`ac check 1 2 3`, `sync`, `archive`) report per-item results and use the most severe code; whether partial work is kept is documented per command, and anything that cannot be made atomic says so in `--help`.
+- Commands that change data are idempotent where possible (repeating `close` on a closed item is code 0 with a note, never a corrupted state), so an agent can safely retry after a timeout.
+- Locks and network calls have timeouts; a timeout is reported as code 5 or 7, never as a hang.
+
+### 4.20 Logging and observability
+
+- **Streams**: data goes to stdout, diagnostics to stderr. In `mcp` over stdio, stdout belongs to the protocol, so nothing else may ever be written to it; logs go to stderr or a file.
+- **Levels**: `error`, `warn` (default), `info`, `debug`, `trace`. Flags `-v`/`-vv`, `--quiet`, `--debug`, variable `ISSUNO_LOG` (for example `ISSUNO_LOG=sync=debug` for one component) and the `log.*` config keys.
+- **Format**: human-readable text by default; `log.format: json` writes one JSON object per line with timestamp, level, component, message and fields, for log collectors and for agents.
+- **Log file**: long-running processes (`web`, `mcp`, `serve`, `--watch`) may write rotating files into `.issuno/.cache/logs/` (size-capped, not committed).
+- **Redaction**: everything that reaches a log passes the redaction pass from 4.16; request and response bodies of trackers and AI providers are never logged above `debug` and are redacted at `debug`.
+- **Timings**: `--timings` prints where time went (scan, index, query, render, network), which also feeds the budgets in 4.15.
+- **`issuno doctor --report`** writes a redacted diagnostic bundle (versions, platform, effective config with origins, index and op-log health, recent errors) that a user can attach to a bug report; it contains no item text unless asked.
+- **Audit trail**: *what changed and who changed it* lives in the op-log and `history`, not in the logs, and is part of the data model (4.2).
+- **Health surface**: the health indicator in the UIs (4.12) is backed by the same checks as `doctor`, and `web` exposes `/healthz` on the loopback interface.
+
+### 4.21 Offline behavior and degraded modes
+
+- **Local first**: every command except `sync`, `import github`, `research`, builtin AI and update checks works with no network. Nothing blocks on the network at startup, and no command silently retries forever.
+- **Sync offline**: `sync` fails fast with code 7 and changes nothing (no half-written state). Local edits keep accumulating; the next `sync` computes the whole difference from the `synced` hashes (4.8), so no explicit queue is needed. `sync status` shows how many items are waiting. Rate-limit responses are honored with backoff and reported with the reset time.
+- **GitHub features that may be absent** (sub-issues, dependencies, Issue Types, Projects v2) are detected per repository and cached; the fallbacks are in 4.8.
+- **No `gh`, no credential store**: the token comes from the environment; without any token only local commands are available, and the error says how to provide one.
+- **No git**: when `.issuno/` is not inside a git repository, Issuno runs in a reduced mode (no branches, no cross-branch reads, no auto-commit, no merge driver, no worktree commands) and says so in `doctor`. Whether this mode is a supported product feature is open question 10.
+- **No SQLite index** (corrupt or deleted): rebuilt on the next command; if the rebuild cannot finish, read-only commands fall back to scanning files, slower but correct.
+- **Web UI**: all assets are embedded (no CDN, no web fonts from the internet), so the UI works on an air-gapped machine.
+- **AI**: with no provider reachable, `ai.mode: builtin` commands fail with code 7 and a hint to use `agent` mode; nothing else is affected.
+- **Clocks**: the per-field merge compares timestamps written by different machines (4.5). Clock skew can make the "newer" value wrong. The implementation must at least detect timestamps in the future (beyond a tolerance) and flag them in `doctor`; whether to use a hybrid logical clock is open question 11.
+
+### 4.22 Testing strategy
+
+**Principles**: tests are written with the feature, not after; every bug fix adds a regression test that fails before the fix; quality gates and baselines only ever tighten; tests never touch the real network, the user's home directory or the real clock.
+
+| Layer | What it covers | Tools and approach |
+|---|---|---|
+| Unit | Model, parsing, id generation, status and priority mapping, dependency graph algorithms, redaction | `commonTest`; property tests for ids (no collisions, length growth) and the graph (cycles, `ready` correctness) |
+| Format | Markdown and frontmatter round trips | Golden files for every entity; round-trip test (parse → write → identical bytes); unknown fields and sections survive; fuzzing of the parser with size and depth limits |
+| Merge | Merge driver, op-log | Property tests of the merge rules (commutative where promised, never loses a field); scenarios on real temporary git repositories with branches and rebases |
+| CLI e2e | Commands, exit codes, `--json` schemas | Run the built binary against temporary repositories with a fake clock and fixed actor; assert exit codes from 4.19 and JSON schemas from 4.18 |
+| MCP | Tools, resources, permissions | A scripted client over stdio and HTTP; tests for read-only mode, allow/deny lists, the destructive-tool annotations, host/origin checks and absence of non-protocol output on stdout |
+| Sync | GitHub adapter | Contract tests against a local fake GitHub server (recorded, scrubbed responses, no tokens); capability-absent variants (no sub-issues, no dependencies); idempotency (running twice changes nothing); conflict policies |
+| Security | Threats in 4.16 | Prompt-injection fixtures (item text that tries to issue commands must stay inert in every output), untrusted-config tests (hooks do not run before trust), redaction corpus, path traversal and symlink cases |
+| TUI | Screens, keys | Terminal-buffer snapshots at several sizes (including 80×24) with and without color and with ASCII glyphs |
+| Web | Screens, live updates | Playwright; automated accessibility checks (4.23); WebSocket update tests |
+| Performance | Budgets of 4.15 | Generated repositories of 1,000 / 10,000 / 50,000 items; benchmarks run in CI on a schedule and on demand, regressions beyond a tolerance fail the build |
+| Compatibility | Format and import | Old-version fixtures per `schema_version` (4.18); importer fixtures for each source tool, **written by us** (section 5.1) |
+| Clean-room | Section 5 rules | Automated checks that fail on files carrying third-party license headers or known marker strings in prompts, rules and templates |
+| Dogfooding | Real use | From M1 the Issuno repository tracks its own work in `.issuno/` |
+
+**Per phase**: a phase is done only when its row below is green on every target that has a free CI runner, and targets that can only be cross-compiled are smoke-tested another way (or listed as best-effort).
+
+| Phase | Test focus added |
+|---|---|
+| M0 | Build on all targets, version output, binary-size and startup measurements recorded, CI generated from sources and checked for drift (4.25) |
+| M1 | Format goldens, round trips, parser fuzzing, CLI e2e harness, exit-code table, `--json` schemas |
+| M2 | Graph and id property tests, index rebuild and corruption tests, first benchmark repositories |
+| M3 | Merge-driver properties, multi-clone git scenarios, lease and lock races with several processes, clock-skew cases |
+| M4 | MCP scripted client, permissions and injection fixtures, stdout cleanliness |
+| M5 | TUI snapshots, accessibility checks of the TUI (4.23) |
+| M6 | Playwright suite, accessibility audit, local-server security tests (host/origin/token), live-update latency |
+| M7 | Sync contract tests, idempotency, public-repository redaction warning, rate-limit and offline behavior |
+| M8 | Full-cycle scenario with a scripted agent; worktree and merge-slot races |
+| M9 | Recorded model responses, key-handling and egress opt-in tests |
+| M10 | Formula, gate and compaction scenarios; `prime` output snapshot tests |
+| M11 | Scanner golden outputs per language, reconcile cases (rename, ghost), map self-check |
+| M12 | Lossless import checks per source, license-clean fixtures, round trip where defined |
+| M13 | Release checklist, install-script tests on clean machines, upgrade path from the previous release, documentation link check |
+
+### 4.23 Accessibility
+
+Accessibility is a requirement from the first TUI and web screens, not a polish step.
+
+**TUI**
+
+- Nothing is conveyed by color alone: statuses, priorities and conflicts have a text label or distinct glyph as well as a color. `NO_COLOR` and `--color never` produce a fully usable interface.
+- A high-contrast theme (already listed in 4.12) and an ASCII-only mode (`ui.ascii`, also chosen automatically when the locale or terminal cannot show the glyphs) are provided. Wide characters (CJK, emoji) are measured correctly so layouts do not break.
+- Everything is reachable by keyboard; there is no mouse-only action. A screen works at 80×24 and degrades gracefully below it (a clear "terminal too small" message instead of garbled output).
+- Screen-reader friendly path: the non-interactive `--plain` output is linear, has no box drawing and no animation, and every TUI screen has an equivalent command (this follows from principle 5 in 4.1). The TUI avoids constant redraws and spinners that flood a screen reader; animation is off when `NO_COLOR`-style or reduced-motion preferences are set.
+
+**Web**
+
+- Target WCAG 2.2 level AA: semantic HTML landmarks and headings, visible focus, logical tab order, sufficient contrast in every theme, text resizable to 200 % without loss, labels and names for every control.
+- **Drag-and-drop on the Board has a keyboard and single-pointer alternative** (the same move command as in the TUI, and a "move to…" menu on each card).
+- Live updates (4.12) are announced politely through live regions and throttled, so a busy agent does not make the page unusable; focus is never moved by an update.
+- Respect `prefers-color-scheme`, `prefers-contrast` and `prefers-reduced-motion`; the Map screen's animations are optional.
+- The Map and the dependency graph (screens 5 and 6) always have a **text alternative**: a navigable tree or table of the same elements and relationships.
+- The frontend technology choice (open question 1) must include an accessibility audit of the prototype; a technology that cannot expose a real DOM and accessible names for the main screens does not qualify for them.
+- Automated checks (an engine such as axe) run in the Playwright suite and fail the build on new violations; manual keyboard-only and screen-reader passes are part of the M6 and M13 checklists.
+
+### 4.24 Language policy
+
+- Issuno is **English only**: all UI text, CLI output, help, error messages, built-in prompts, templates, documentation and repository content are in English, and no translations are shipped or accepted into the repository.
+- User content (item titles and bodies, comments) is the user's own text and is stored and displayed as written, including any Unicode (4.15 and 4.18 cover normalization and file names). That is data, not localization.
+- All user-visible strings live in one string layer and are not assembled by concatenation, so that localization could be added later without touching the code that uses them. This is a design constraint only; no locale switching, language setting or translated resources exist in 1.0.
+- Built-in AI prompts are English; the response language is not configurable in 1.0 (4.9).
+
+### 4.25 Packaging, distribution and CI
+
+**Artifacts**
+
+- Archive per target (`issuno-<version>-<os>-<arch>.tar.gz`, `.zip` for Windows) holding the binary, the license and the `NOTICE`; shell completions and, optionally, man pages are generated from the CLI definition (4.6) so they cannot drift.
+- Every release publishes a checksums file, signatures and an SBOM listing the dependencies and their licenses. Signing and notarization details are open question 3.
+- The aim is reproducible builds (same source and toolchain, same bytes); where that is not yet possible, the release notes say so.
+- Versioning follows semantic versioning for the CLI, with the format and machine interfaces versioned separately (4.18). Channels: `stable` and `nightly`.
+
+**Channels** (extends 4.14): GitHub Releases; a Homebrew tap; an install script that verifies the checksum, installs per user, and needs no elevated rights by default; Scoop and winget; an optional npm wrapper that only downloads the verified binary. Self-update (`issuno upgrade`) never runs automatically and checks the same signature; whether it ships in 1.0 is open question 17. The Linux static-linking question (musl or minimal glibc) stays open question 3.
+
+**CI**
+
+- Workflows are **generated from CUE** definitions kept in the repository; the generated YAML under `.github/workflows/` is committed, and CI fails when it differs from a fresh generation. Nobody edits the YAML by hand.
+- **mise** pins and installs every tool used locally and in CI (JDK for Gradle, CUE, formatters, test helpers), so a contributor and CI run the same versions. The JDK is a **build-time** tool only; the product still has no JVM dependency (4.1, principle 4).
+- Runs on free GitHub-hosted runners; each target is built on a runner that matches it where one exists, with a matrix for macOS, Linux and Windows and Linux arm64 where a free runner is available. No paid CI services are required to build, test or release.
+- Jobs: build and unit tests per target; e2e, MCP, sync-contract and security suites; TUI snapshots; web build and Playwright; benchmark job (4.15); clean-room and license checks (5.2); spec checks (links and anchors resolve, the changelog row exists, no non-English content per 4.24); release job on a version tag that builds, checksums, signs and publishes.
+- Changes land through pull requests with the checks above required; branch protection and a squash-merge policy are configured on the repository, not in this document.
+- Caching of Gradle and Kotlin/Native toolchains is allowed but a cold-cache build must always be possible and is verified on a schedule.
 
 ---
 
-### 4.15 Operational contracts and acceptance scenarios
+### 4.26 Operational contracts and acceptance scenarios
 
 Use the inventory as inspiration, not as a promise to clone every upstream feature. This section defines Issuno-specific behavior where the upstream models differ. The alpha still follows the phases in section 6. Features scheduled later must not appear as active controls in alpha.
 
-#### 4.15.1 Recoverable local state (M1–M3)
+#### 4.26.1 Recoverable local state (M1–M3)
 
 - Markdown is authoritative for task content. A worktree's index view is keyed by repository identity plus checkout/ref; the shared claim registry is scoped to the repository and task ID. Within the same local Git common directory, two linked worktrees with different versions of one task must not overwrite each other's indexed content or acquire two exclusive leases. Cross-host exclusivity is outside alpha and requires one shared authority that grants claims and fences updates. Sync and a shared remote URL are not that authority.
 - Journal mutations with an operation ID and expected predecessor revision. Use same-directory atomic replacement for a task file, then record commit of the operation and update the index. On restart, roll forward or mark conflict using recorded hashes; never acknowledge an incomplete write twice. Index rebuild is safe and must not rewrite task content, recreate a released lease or erase unresolved conflicts.
@@ -769,7 +1079,7 @@ Use the inventory as inspiration, not as a promise to clone every upstream featu
 
 **Acceptance:** Race two processes in linked worktrees: one claim wins. A second independent clone pointing at the same remote must not present its claim as exclusive across both clones. Kill the writer between file replacement and index update; reopening recovers exactly one visible edit. After takeover, the old agent cannot close the task. Rebuild an index containing two branch versions, then restore a corrupt archive in preview; neither action changes tracked Markdown.
 
-#### 4.15.2 GitHub Sync: plan, verify and resume (M7)
+#### 4.26.2 GitHub Sync: plan, verify and resume (M7)
 
 - Identify a remote by host and stable repository/issue identity, not by issue number alone. Keep a durable last-synced field snapshot and apply only intended fields. Preserve manually written remote text outside managed sections. A moved or renamed repository needs identity revalidation; remap only on explicit acceptance.
 - Show the target, direction, actual field changes, required permissions and unavailable capabilities in the dry run. Dry run must not write local tasks, acknowledge remote diffs or modify the remote. Closing an existing issue and publishing a note are distinct, visible operations; internal notes and credentials never leave the repo by default.
@@ -778,7 +1088,7 @@ Use the inventory as inspiration, not as a promise to clone every upstream featu
 
 **Acceptance:** Simulate a successful create followed by a lost response, a rate limit mid-batch, an edited remote body between preview and apply, and unavailable sub-issues. Expect one issue, resumable progress, no lost external text, and an explicit fallback. A second dry run after successful apply is empty.
 
-#### 4.15.3 Agent review and workspace scope (M3, M4, M8, M13)
+#### 4.26.3 Agent review and workspace scope (M3, M4, M8, M13)
 
 - Use an explicit project selector for every cross-project mutation. Workspace views retain repository badges and display prerequisites outside the selected project/milestone rather than treating them as resolved. Claim/close rechecks required external state; unknown state is distinct from satisfied. Tags remain contexts within a project unless an explicit migration maps project, task IDs and prerequisites.
 - Before starting parallel streams, show write sets, shared services/fixtures, environment requirements and the proposed merge order. A path collision or explicitly shared write resource keeps streams serial unless a separate isolated resource is configured. A handoff carries the task/lease, revision, remaining acceptance criteria and evidence; it never claims verification that did not run.
@@ -786,7 +1096,7 @@ Use the inventory as inspiration, not as a promise to clone every upstream featu
 
 **Acceptance:** With duplicate short IDs in two projects, a bulk mutation without project scope refuses to choose. A filtered graph displays an unresolved dependency outside the filter. Two streams sharing one fixture start serially. Declining an AI proposal writes nothing and leaves the task unchanged.
 
-#### 4.15.4 Architecture provenance, exports and migrations (M11–M12)
+#### 4.26.4 Architecture provenance, exports and migrations (M11–M12)
 
 - Persist evidence with each observed element: scanner/version, source path and revision, and the reason for inferred task links. Manual links are distinct from inferred links. Keep stable element IDs on confident renames and present uncertain matches for review; missing source creates a ghost, not a silent deletion of manual metadata.
 - Historical views are read-only and open matching source at the selected revision. Mark working-tree changes explicitly. Public exports are opt-in snapshots with a manifest and a preview of included projects, tags, sections and revisions. Default to excluding private notes, agent memory, auth data, local absolute paths, hidden records and unpublished source; a dependency outside the export gets an opaque reference, not a content leak.
@@ -794,7 +1104,7 @@ Use the inventory as inspiration, not as a promise to clone every upstream featu
 
 **Acceptance:** Re-scan a renamed component and keep its manual task link; inspect a historical revision after the current file moves. Generate a filtered export and verify excluded content is absent from both rendered pages and serialized search data. Run each import fixture twice and match IDs and counts.
 
-#### 4.15.5 Cross-interface behavior and design coverage (M4–M8, then per feature phase)
+#### 4.26.5 Cross-interface behavior and design coverage (M4–M8, then per feature phase)
 
 - Keep ordering, readiness reasons, conflict states and action availability consistent between CLI, TUI, web and MCP. Use the same revision token for conditional edits; an outdated tab or disconnected client refreshes/resyncs without dropping the current selection or committing a stale form. On the web, bind to loopback by default and protect state-changing endpoints from cross-origin requests. MCP stdio keeps logs off stdout and restricts file access to the approved root.
 - Every control needs a visible focus state and keyboard equivalent; drag-and-drop has a Move command. Status uses a label or icon plus text, never color alone. Shortcut handlers yield to text editors. TUI supports narrow/no-color fallback; web screens preserve usable keyboard order, readable zoom and accessible names. Document an alternative for any spatial view, such as a dependency list or C4 tree.
@@ -810,7 +1120,7 @@ Use the inventory as inspiration, not as a promise to clone every upstream featu
 | Backlog.md | MIT | Same | Takes format and UI ideas; does not copy code; file format compatibility only through import |
 | Beads | MIT | Same | Takes model ideas (hash ids, dependency types, ready, leases, formulas, compaction); does not copy code |
 | groma.md | MIT | Same | Takes ideas from the C4 model and the visualization; writes code, scanners and assets from scratch |
-| Task Master | MIT + Commons Clause | Use, but not sell; per `docs/licensing.md`, do not build competing products on its code | Takes only feature ideas, described in its own words; does **not** copy or paraphrase line by line its code, prompts, rules, config schemas, texts or assets |
+| Task Master | **MIT + Commons Clause** (not plain MIT; not OSI open source) | The MIT permissions apply except the right to "Sell" the software; per its `docs/licensing.md`, selling it, offering it as a hosted service and building competing products based on it are not allowed | Uses **nothing** from it: no code, prompts, rule files, config schemas, texts or assets, not even paraphrased line by line. Only publicly documented behavior is reimplemented from scratch (section 5.1) |
 
 Clean-room implementation rules:
 
@@ -820,6 +1130,41 @@ Clean-room implementation rules:
 4. Icons, logos, fonts and map colors are our own.
 5. The `NOTICE` file lists the sources of ideas with links; this is an acknowledgement, not an inclusion of code.
 6. Issuno license: MIT or Apache-2.0 is proposed (open question).
+7. Task Master rules are in 5.1 and are stricter than rules 1–6 for the other sources; the review checklist is in 5.2.
+
+### 5.1 Task Master and the Commons Clause
+
+**What the license is.** Task Master is published under the MIT License plus the "Commons Clause" condition (see its `LICENSE` and `docs/licensing.md`). The condition removes the right to "Sell" the software: providing it to third parties for a fee or other consideration, including hosting or consulting and support services, as part of a product or service whose value derives entirely or substantially from the software. Because of that restriction it is source-available but not open source in the OSI sense, and it is not compatible with treating its files as freely reusable MIT code.
+
+**What Issuno does about it.**
+
+- Issuno contains **no Task Master code, prompts, rule files, configuration schemas, templates, texts or assets**, and does not port, transliterate or machine-translate any of them to Kotlin.
+- Issuno does not depend on Task Master at runtime or build time: it does not bundle, download, embed or call the `task-master-ai` package or its tools.
+- Only **publicly documented behavior** (for example what a command is for and what its inputs and outputs are, as described in public documentation) is reimplemented, from scratch, in Issuno's own design and words. Issuno's tool names, command names, prompt texts, data schemas and rule profiles are its own and are not copies of Task Master's.
+- The Task Master importer (`migrate --from taskmaster`) reads the user's own `tasks.json` data at runtime; it embeds no Task Master files. Its test fixtures are written by Issuno's contributors and are not copied from the Task Master repository or its examples.
+- The reason for the strictness is to keep Issuno clearly outside the Commons Clause's scope and free to be distributed under its own license, including in services or support offerings. This section is a project rule, not legal advice.
+
+**Rules for contributors.**
+
+1. Do not copy, paste, translate, or closely paraphrase anything from the Task Master repository or package: source, prompts, rule profiles, schemas, README text, screenshots or icons.
+2. If you must understand Task Master behavior, use its public documentation or observe the tool as a user, and write down the behavior in your own words in this specification (section 2.4) or in an issue; implement from that description. A contributor who has studied Task Master source code in detail does not implement the corresponding Issuno module; another contributor does (the rule 1 of the clean-room process).
+3. Do not add a dependency that vendors or wraps Task Master, and do not add files under a Commons Clause license.
+4. State in the pull request description which sources of ideas you used, including any use of Task Master documentation.
+5. Agents working on this repository follow the same rules: they must not be given Task Master files as context for writing code or prompts.
+
+### 5.2 Review checklist and dependency license policy
+
+Every pull request that touches code, prompts, templates, rule profiles, fixtures or assets is reviewed against this checklist (it is also the intended content of the pull request template):
+
+- [ ] No code, prompt, rule file, schema, text or asset copied or closely paraphrased from any source project (section 5, rules 1–5).
+- [ ] **Task Master:** nothing from Task Master is used; behavior was described from public documentation or observation only; no Task Master file or package is vendored, wrapped or called (5.1).
+- [ ] Test fixtures and sample data are written for Issuno; none are copied from a source project.
+- [ ] Any new dependency has a license on the allowlist below and is pinned with a checksum.
+- [ ] No third-party license header appears in a new file; attribution of ideas goes into `NOTICE` only.
+- [ ] If the change affects behavior described in this specification, the specification and its changelog row (section 9) are updated in the same pull request.
+- [ ] New user-visible text is English and goes through the string layer (4.24).
+
+**Dependency license policy.** Allowed by default: MIT, Apache-2.0, BSD-2/3-Clause, ISC, and Zlib-style permissive licenses. Needs a recorded decision in the pull request before use: MPL-2.0 and other weak copyleft, EPL, and anything not listed. Not allowed: licenses with a non-commercial or "no-sell" condition (the Commons Clause, Elastic License, BSL and similar), network-copyleft or strong-copyleft licenses (AGPL, GPL) for linked code, and code with no license. A license check in CI (4.25) lists every dependency's license and fails on a disallowed one; the SBOM published with releases comes from the same data.
 
 ---
 
@@ -840,9 +1185,11 @@ Clean-room implementation rules:
 | **M10. Formulas, gates, memory** | Formulas, molecules, wisps, gates (human/timer/gh), `remember/kv`, `compact`, `prime` | e2e scenarios |
 | **M11. Architecture map** | Scanners (Kotlin, Java, TS/JS, Go, Python, Rust, Swift), reconcile, lint, Map screen (Iso/2D/Layers), task pins, time machine, static export | The map of Issuno itself is built and matches a manual check |
 | **M12. Import and other trackers** | `migrate` from CCPM, Backlog.md, Beads, Task Master, groma; adapters for GitLab, Jira, Linear | Lossless import of demo repositories |
-| **M13. Release 1.0** | Documentation, installers, i18n ru/en, Workspace, Statistics | Release checklist |
+| **M13. Release 1.0** | Documentation, installers, Workspace, Statistics; English-only UI with all user-visible strings in one string layer (4.24) | Release checklist |
 
-The first "alpha" slice that is useful every day: M0–M6 + GitHub sync from M7. Use the behavioral acceptance scenarios in section 4.15 alongside the phase checks; later workflows stay marked as planned.
+The first "alpha" slice that is useful every day: M0–M6 + GitHub sync from M7. Use the behavioral acceptance scenarios in section 4.26 alongside the phase checks; later workflows stay marked as planned.
+
+**Cross-cutting definition of done.** Besides its own row, every phase must (1) keep the budgets in 4.15 or amend them with a reason, (2) add the tests listed for it in 4.22 and keep the CI generated from CUE and green on free runners (4.25), (3) respect the security rules in 4.16 for the features it adds (for example, M4 ships with MCP permissions and M6 with host/origin checks), (4) satisfy the accessibility requirements in 4.23 for the screens it adds, (5) use the exit codes and error shape from 4.19, (6) leave the specification and its changelog up to date (section 9).
 
 ---
 
@@ -858,6 +1205,22 @@ The first "alpha" slice that is useful every day: M0–M6 + GitHub sync from M7.
 8. How many architecture scanners are needed in the first version, and whether to make them plugins in separate processes (like groma's workers).
 9. Default id prefix (`is-` or derived from the repository name).
 10. Support for collaboration without git (local only) and through a remote `issuno serve` server — is such a mode needed?
+11. Clock skew in per-field merge (4.5, 4.21): is wall-clock `field_updated_at` with a future-timestamp check enough, or should Issuno use a hybrid logical clock (timestamp plus counter plus client id)?
+12. Private work in a public repository: should there be items that are never committed and never synced (for example a git-ignored `.issuno/local/` area, or a `visibility: private` field), given that `.issuno/` is meant to be committed?
+13. User experience of the trust step for repository-supplied commands (4.16): trust per repository and command hash, an explicit `issuno trust` command, an interactive prompt only in a TTY, and what agents without a TTY see.
+14. Calibration of the performance and size budgets in 4.15 after the M0 and M2 prototypes: which numbers become hard CI gates.
+15. Support level for Windows (`mingwX64`): first-class on every feature, or best-effort for some (file watching, locks, worktrees, MCP SDK availability)?
+16. Authentication and authorization model for MCP over HTTP and REST when bound to a non-loopback address or used with a remote `serve` (ties to question 10): static token, per-client tokens, or something else.
+17. Should `issuno upgrade` (self-update) exist in 1.0, or is updating left to the package managers and the install script (4.25)?
+18. Telemetry: none by default (4.16); is even an opt-in, anonymous usage counter acceptable for this project?
+19. Redaction scope (4.16): how aggressive the secret detector should be, how to handle false positives, and whether redaction rewrites stored item text or only outgoing and logged copies.
+20. Whether the generated config and `--json` schemas are published as files in the repository (for editors and agents) and under which path.
+
+21. Which screens need a Figma design before implementation? The file covers 7 of the 22 screens (plus the map and TUI states). Proposal: Overview, Agents, Settings and the Init wizard are designed before M5/M6; the rest follow their phases. Also decide whether every one of the 22 screens is in scope for 1.0 in both the TUI and the web.
+22. Ids and actors in the UI: adopt `ISS-<n>` and `@agent-<n>` as the displayed style (which implies `counter` mode and a different actor format), or update the mockups to the hash style `is-a1b2` and `agent:<name>` (ties to question 9).
+23. Design tokens: should the Foundations variables be exported into the repository (for example a tokens file that the web theme and the TUI palette are generated from) so that code and design cannot drift? The file also needs a high-contrast mode and tokens for the ready, deferred and cancelled statuses and the P0–P4 priorities.
+24. Behaviors present only in the design: sync direction (push only / pull only / both), PRD versions, review (accept, edit, reject) of an agent-proposed breakdown, "Import PRD", the "Link" action on an item, the graph "Layout" control and "graph issues" panel, and the board's bottom bar. Which become spec requirements?
+25. TUI design: the file uses the Pyrlyn TUI Kit vocabulary while this spec chooses Mosaic. Confirm that the kit is only a design vocabulary implemented with Mosaic components, whether the remaining TUI screens need designs, and what the "Terminal" entry in the web sidebar is meant to be (an embedded terminal view, a link to docs, or a leftover).
 
 ---
 
@@ -869,6 +1232,7 @@ The first "alpha" slice that is useful every day: M0–M6 + GitHub sync from M7.
 - Task Master — https://github.com/eyaltoledano/claude-task-master
 - groma.md — https://github.com/MrLesk/groma.md
 - groma.md live demo — https://mrlesk.github.io/groma.md/architecture/auto/?view=iso&hide=
+- UI design (Figma, source of truth for layout, components and tokens; section 4.12) — https://www.figma.com/design/coymZROnrdqlV0JJtpwRT5/Issuno-%E2%80%94-UI
 - Kotlin MCP SDK — https://github.com/modelcontextprotocol/kotlin-sdk
 - Mosaic — https://github.com/JakeWharton/mosaic
 - Clikt — https://github.com/ajalt/clikt
@@ -876,6 +1240,15 @@ The first "alpha" slice that is useful every day: M0–M6 + GitHub sync from M7.
 - SQLDelight — https://github.com/sqldelight/sqldelight
 - okio — https://github.com/square/okio
 - GitHub REST API, sub-issues — https://docs.github.com/en/rest/issues/sub-issues
+
+- Task Master license — https://github.com/eyaltoledano/claude-task-master/blob/main/LICENSE and https://github.com/eyaltoledano/claude-task-master/blob/main/docs/licensing.md
+- Commons Clause — https://commonsclause.com/
+- Model Context Protocol specification — https://modelcontextprotocol.io/specification
+- WCAG 2.2 — https://www.w3.org/TR/WCAG22/
+- NO_COLOR — https://no-color.org/
+- XDG Base Directory specification — https://specifications.freedesktop.org/basedir-spec/latest/
+- RFC 3339 (timestamps) — https://www.rfc-editor.org/rfc/rfc3339
+- Semantic Versioning — https://semver.org/
 
 Research screenshots: the `agent-tasks-research/` folder (in the repository — `docs/research/screenshots/`), listed in section 3.
 
@@ -889,7 +1262,7 @@ How to do it:
 
 1. Before starting work, read the sections relevant to your task and check them against the current code and the sources (section 8).
 2. If a feature from CCPM, Backlog.md, Beads, Task Master or groma.md is missing, add a row to the inventory (section 2 or 3) stating how it works and where it is in the source code, and describe how it fits into the unified design (section 4).
-3. If your implementation decision differs from the specification, update the specification in the same PR and briefly explain why.
+3. If your implementation decision differs from the specification, update the specification in the same PR and briefly explain why. For UI changes, also check the Figma file (section 4.12) and update it, or leave a comment there, so the design and the text stay in sync.
 4. Move resolved open questions (section 7) into the relevant design section as an accepted decision; add new questions to section 7.
 5. Write in your own words: do not copy code, prompts or texts from the sources (section 5).
 6. Add a row to the changelog below.
@@ -902,3 +1275,49 @@ How to do it:
 | 2026-12-13 | Claude | Translated the whole specification into English |
 | 2026-12-13 | Pickme (research) | Audited current upstream documentation; added operational contracts, UI coverage and acceptance scenarios; corrected conflict and CI gate defaults |
 | 2026-12-13 | Pickme | Scoped alpha claims to linked local worktrees; clarified remote authority and stale generation limits |
+| 2026-12-13 | Grok Bot | Added sections 4.15–4.25 (non-functional requirements, security and threat model, configuration reference and precedence, format conventions and schema versioning, errors and exit codes, logging and observability, offline behavior, testing strategy per phase, accessibility, language policy, packaging/distribution/CI); added 5.1 (Task Master and the Commons Clause) and 5.2 (review checklist, dependency license policy); corrected the Task Master license in 1.2, 2.4 and 5; made Issuno English-only (removed "i18n ru/en" from M13 and the Russian locale from 4.12, removed the language setting); added a cross-cutting definition of done under section 6; added open questions 11–20; added the glossary (section 10) and references; recorded the Figma file as the UI design source of truth in 4.12 and section 8, with a page-to-screen mapping, gaps in both directions and open questions 21–25 |
+| 2026-12-13 | Grok Bot | Merged main (PR #2) into PR #1 and resolved SPEC.md conflicts: kept both sides' changes, renumbered PR #1 section 4.15 "Operational contracts and acceptance scenarios" to 4.26 (subsections 4.26.1-4.26.5) and updated its cross-references; aligned the sync.conflict default in 4.17 with 4.8; kept the changelog rows of both pull requests |
+
+---
+
+## 10. Glossary
+
+| Term | Meaning in this specification |
+|---|---|
+| **Item** | The unit of work: a task, epic, bug, spike and so on, stored as one Markdown file with frontmatter (4.2) |
+| **Record** | Any entity stored as a file under `.issuno/` (item, PRD, doc, decision, milestone, formula and others) |
+| **Epic** | An item of type `epic` that groups child items, usually produced from a PRD |
+| **PRD** | Product requirements document that is the input to planning (4.2) |
+| **Subtask** | An item with a parent, identified as `<parent>.<n>` (4.4) |
+| **Draft** | An item in `drafts/` that does not take part in `ready` (4.2) |
+| **Tag (context)** | A named slice of items, for example per branch or feature; unrelated to labels (4.2) |
+| **Label** | A free-form marker on an item, mirrored to GitHub labels (4.8) |
+| **Status / category** | A configurable state of an item and the fixed class it belongs to (backlog, active, done and so on) (4.4) |
+| **Ready** | Computed set of items that can be started now: no open blocking dependencies, no active lease, not deferred (4.4) |
+| **Lease** | A time-limited claim by a human or agent on an item, kept alive by heartbeats (4.5) |
+| **Heartbeat** | A periodic signal that renews a lease; a missed heartbeat makes the lease stale and reclaimable |
+| **Claim** | Atomically taking an item for work by acquiring a lease |
+| **Gate** | An item that waits for a condition: a human, a timer, a CI run or a pull request (4.2, 4.8) |
+| **Formula / molecule / wisp** | A reusable process template; an instance of it as linked items; an ephemeral molecule kept out of permanent history (4.2) |
+| **Stream** | An independent line of work inside an item, with its own files and agent (4.2) |
+| **Swarm** | Several agents working on the ready items of one epic (4.10) |
+| **Merge slot** | A queue position that serializes merges of parallel agents' branches (4.10) |
+| **Worktree** | A git working directory for a branch; used to isolate parallel agents (4.5) |
+| **Op-log** | Append-only per-client log of changes, used for merging, history and audit (4.5) |
+| **Index** | The disposable SQLite database derived from the files (4.5) |
+| **Merge driver** | Git merge strategy registered by Issuno for `.issuno/` files (4.5, 4.18) |
+| **Tier** | A named subset of MCP tools (core, standard, all) (4.7) |
+| **Agent mode / builtin mode** | Whether the connected agent does the AI work or Issuno calls a model itself (4.9) |
+| **Prime** | The compact context Issuno gives an agent at session start (4.10) |
+| **Compaction** | Archiving old closed items and keeping a short summary in `memory/` (4.5) |
+| **Arch element / map** | A node of the C4 model and the whole model stored in `arch/` (4.11) |
+| **Observed / authored / draft / ghost / virtual** | Origin of an architecture element: found by a scan, added by hand, found but unconfirmed, no longer in the code, or synthetic (4.2, 4.11) |
+| **Task pin** | A marker on the map showing an item attached to a component (4.11) |
+| **Tracker adapter** | The component that maps Issuno items to an external tracker such as GitHub (4.8) |
+| **Synced hash** | Hash of an item's synchronized state at the last sync, used to detect which side changed (4.8) |
+| **Schema version** | Integer version of the `.issuno/` format (4.18) |
+| **Trust (of a repository)** | The user's explicit approval for Issuno to run commands defined in the repository's configuration (4.16) |
+| **Clean-room** | Implementing from descriptions of behavior, without reading or copying the sources' code (5) |
+| **Commons Clause** | A license condition added to MIT that removes the right to sell the software; used by Task Master (5.1) |
+| **OKF profile** | The Markdown-based record format used for the architecture map, semantically compatible with groma.md (4.3) |
+| **MCP** | Model Context Protocol, the interface through which agents call tools and read resources (4.7) |
