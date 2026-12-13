@@ -38,6 +38,9 @@ internal expect fun commandOutput(cmd: String): String?
 /** Atomically create an empty lock file; return false only when it is already held. */
 internal expect fun tryCreateLock(fs: okio.FileSystem, path: okio.Path): Boolean
 
+/** Atomically publish a fully written temporary file. */
+internal expect fun atomicReplace(fs: okio.FileSystem, source: okio.Path, target: okio.Path)
+
 /** Non-system file systems are used by tests and wrappers; preserve their abstraction. */
 internal fun tryCreateWrappedLock(fs: okio.FileSystem, path: okio.Path): Boolean = try {
     fs.sink(path, mustCreate = true).close()

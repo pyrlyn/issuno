@@ -22,3 +22,7 @@ internal actual fun tryCreateLock(fs: FileSystem, path: Path): Boolean {
     fclose(handle)
     return true
 }
+
+internal actual fun atomicReplace(fs: FileSystem, source: Path, target: Path) {
+    fs.atomicMove(source, target)
+}

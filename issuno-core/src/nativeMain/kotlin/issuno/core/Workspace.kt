@@ -423,7 +423,7 @@ class Workspace(
         val tmp = parent / ".${target.name}.${wallMillis()}.tmp"
         try {
             fs.write(tmp, mustCreate = true) { writeUtf8(text) }
-            fs.atomicMove(tmp, target)
+            atomicReplace(fs, tmp, target)
         } finally {
             fs.delete(tmp, mustExist = false)
         }
