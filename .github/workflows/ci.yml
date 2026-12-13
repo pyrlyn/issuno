@@ -1,0 +1,129 @@
+# Generated from ci/ci.cue by scripts/gen-ci.sh. Do not edit by hand.
+name: ci
+"on":
+  pull_request: {}
+  push:
+    branches:
+      - main
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  generated:
+    name: workflow is generated from ci/ci.cue
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca
+        with:
+          install: true
+          cache: true
+      - name: check drift
+        run: sh scripts/gen-ci.sh --check
+  build:
+    name: build and test (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: macosArm64
+            task: MacosArm64
+            os: macos-latest
+            bin: issuno.kexe
+            runs: true
+          - target: linuxX64
+            task: LinuxX64
+            os: ubuntu-latest
+            bin: issuno.kexe
+            runs: true
+          - target: linuxArm64
+            task: LinuxArm64
+            os: ubuntu-latest
+            bin: issuno.kexe
+            runs: false
+          - target: mingwX64
+            task: MingwX64
+            os: windows-latest
+            bin: issuno.exe
+            runs: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca
+        with:
+          install: true
+          cache: true
+      - name: cache Kotlin/Native toolchain
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - name: unit, format and e2e tests
+        if: matrix.runs
+        run: ./gradlew --no-daemon :issuno-core:${{ matrix.target }}Test :issuno-cli:${{ matrix.target }}Test
+      - name: link test binaries for the arm64 runner
+        if: '!matrix.runs'
+        run: ./gradlew --no-daemon :issuno-core:linkDebugTest${{ matrix.task }} :issuno-cli:linkDebugTest${{ matrix.task }}
+      - name: upload test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: test-reports-${{ matrix.target }}
+          path: '*/build/reports/tests/'
+          retention-days: 7
+      - name: link release binary
+        run: ./gradlew --no-daemon :issuno-cli:linkReleaseExecutable${{ matrix.task }}
+      - name: smoke test the binary on this OS
+        if: matrix.runs
+        run: sh scripts/e2e-smoke.sh issuno-cli/build/bin/${{ matrix.target }}/releaseExecutable/${{ matrix.bin }}
+      - name: report binary size
+        run: ls -l issuno-cli/build/bin/${{ matrix.target }}/releaseExecutable/${{ matrix.bin }} | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: upload binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: issuno-${{ matrix.target }}
+          path: issuno-cli/build/bin/${{ matrix.target }}/releaseExecutable/${{ matrix.bin }}
+          retention-days: 7
+      - name: upload test binaries
+        if: '!matrix.runs'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: tests-${{ matrix.target }}
+          path: |-
+            issuno-core/build/bin/${{ matrix.target }}/debugTest/test.kexe
+            issuno-cli/build/bin/${{ matrix.target }}/debugTest/test.kexe
+            issuno-cli/build/bin/${{ matrix.target }}/releaseExecutable/${{ matrix.bin }}
+          retention-days: 1
+  run-linux-arm64:
+    name: run tests and binary (linuxArm64)
+    needs: build
+    if: '!cancelled()'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: tests-linuxArm64
+      - name: unit, format and e2e tests
+        run: |-
+          chmod +x issuno-core/build/bin/linuxArm64/debugTest/test.kexe issuno-cli/build/bin/linuxArm64/debugTest/test.kexe issuno-cli/build/bin/linuxArm64/releaseExecutable/issuno.kexe
+          (cd issuno-core && ISSUNO_TESTDATA=src/commonTest/testdata ./build/bin/linuxArm64/debugTest/test.kexe)
+          (cd issuno-cli && ./build/bin/linuxArm64/debugTest/test.kexe)
+      - name: smoke test the binary on this OS
+        run: sh scripts/e2e-smoke.sh issuno-cli/build/bin/linuxArm64/releaseExecutable/issuno.kexe

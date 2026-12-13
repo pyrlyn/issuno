@@ -1,0 +1,135 @@
+package issuno.cli
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okio.FileSystem
+import okio.Path
+import kotlin.random.Random
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Instant
+
+/** End-to-end CLI tests: real file system and SQLite, fixed clock and actor (SPEC 4.22). */
+class CliTest {
+    private val fs = FileSystem.SYSTEM
+    private val root: Path = (FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "issuno-cli-${Random.nextLong().toULong().toString(36)}").also { fs.createDirectories(it) }
+    private var now = Instant.parse("2026-12-13T10:00:00Z")
+
+    class Run(val code: Int, val out: String, val err: String) {
+        val json: JsonObject get() = Json.parseToJsonElement(out).jsonObject
+    }
+
+    private fun cli(vararg args: String): Run {
+        val out = StringBuilder()
+        val err = StringBuilder()
+        val code = runCli(args.toList(), State(fs, root, clock = { now }, actor = { "agent:test" }), { out.appendLine(it) }, { err.appendLine(it) })
+        return Run(code, out.toString().trim(), err.toString().trim())
+    }
+
+    private fun id(r: Run): String = r.json["item"]!!.jsonObject["id"]!!.jsonPrimitive.content
+    private fun ids(r: Run): List<String> = r.json["items"]!!.jsonArray.map { it.jsonObject["id"]!!.jsonPrimitive.content }
+
+    @AfterTest
+    fun cleanup() = fs.deleteRecursively(root)
+
+    @Test
+    fun fullSliceWithExitCodesAndJson() {
+        assertEquals(6, cli("list").code, "not initialized -> precondition")
+        assertEquals(0, cli("init").code)
+        assertEquals(2, cli("init").code, "already initialized -> nothing to do")
+        assertEquals(2, cli("ready").code, "empty ready -> nothing to do")
+
+        val a = id(cli("new", "Design schema", "-p", "P1", "--ac", "Tables listed", "--json"))
+        val b = id(cli("new", "Implement API", "--dep", a, "--label", "api", "--json"))
+        val c = id(cli("--json", "new", "Write docs", "--dep", "related:$a"))
+
+        val ready = cli("ready", "--json")
+        assertEquals(0, ready.code)
+        assertEquals("issuno.ready/1", ready.json["schema"]!!.jsonPrimitive.content)
+        assertEquals(listOf(a, c), ids(ready), "P1 first, then by creation; related does not block")
+
+        val blocked = cli("blocked", "--json")
+        assertEquals(listOf(b), ids(blocked))
+        val reason = blocked.json["items"]!!.jsonArray[0].jsonObject["reasons"]!!.jsonArray[0].jsonObject
+        assertEquals("DEP_OPEN", reason["code"]!!.jsonPrimitive.content)
+        assertTrue(reason["hint"]!!.jsonPrimitive.content.contains("dep rm"))
+
+        val cycle = cli("dep", "add", a, b, "--json")
+        assertEquals(3, cycle.code)
+        assertEquals("DEP_CYCLE", cycle.json["error"]!!.jsonObject["code"]!!.jsonPrimitive.content)
+
+        assertEquals(0, cli("move", b, "--status", "in_progress").code)
+        assertEquals(emptyList(), ids(cli("list", "--ready", "--json")).filter { it == b }, "active is not ready")
+        assertEquals(listOf(b), ids(cli("blocked", "--json")), "but still blocked by its dependency")
+
+        now = Instant.parse("2026-12-13T11:00:00Z")
+        assertEquals(0, cli("ac", "check", a, "1").code)
+        assertEquals(0, cli("note", a, "schema reviewed").code)
+        assertEquals(0, cli("comment", a, "LGTM").code)
+        val closed = cli("close", a, "--reason", "merged", "--json")
+        assertEquals("done", closed.json["item"]!!.jsonObject["status"]!!.jsonPrimitive.content)
+        val again = cli("close", a, "--json")
+        assertEquals(0, again.code)
+        assertEquals("no change", again.json["note"]!!.jsonPrimitive.content)
+        assertEquals(2, cli("blocked").code, "closing the blocker releases the dependent")
+
+        assertEquals(0, cli("reopen", a).code)
+        assertEquals(listOf(b), ids(cli("blocked", "--json")))
+
+        val shown = cli("show", a, "--json").json["item"]!!.jsonObject
+        assertEquals("schema reviewed", shown["sections"]!!.jsonObject["notes"]!!.jsonPrimitive.content.substringAfter("— "))
+        assertEquals(true, shown["acceptance"]!!.jsonArray[0].jsonObject["checked"]!!.jsonPrimitive.content.toBoolean())
+        assertEquals(listOf(b), (shown["dependents"] as JsonArray).filter { it.jsonObject["type"]!!.jsonPrimitive.content == "blocks" }.map { it.jsonObject["id"]!!.jsonPrimitive.content })
+
+        assertEquals(0, cli("validate").code)
+        assertEquals(4, cli("show", "is-nope").code)
+        assertEquals(64, cli("frobnicate").code)
+        assertEquals(64, cli("new").code, "missing argument -> usage")
+        assertEquals(3, cli("new", "x", "--status", "doing").code)
+    }
+
+    @Test
+    fun repeatedListingIsIdentical() {
+        cli("init")
+        repeat(12) { cli("new", "item $it", "-p", "P${it % 4}") }
+        val first = cli("list", "--json").out
+        repeat(3) { assertEquals(first, cli("list", "--json").out) }
+        assertEquals(first, cli("list", "--json").out.also { cli("reindex") })
+    }
+
+    @Test
+    fun errorsAreJsonOnStdoutWithJsonFlag() {
+        cli("init")
+        val r = cli("show", "missing", "--json")
+        assertEquals(4, r.code)
+        assertEquals("", r.err)
+        assertEquals("issuno.error/1", r.json["schema"]!!.jsonPrimitive.content)
+        assertEquals("ITEM_NOT_FOUND", r.json["error"]!!.jsonObject["code"]!!.jsonPrimitive.content)
+        val plain = cli("show", "missing")
+        assertEquals("", plain.out, "without --json, errors go to stderr only")
+        assertTrue(plain.err.startsWith("error: "))
+    }
+
+    @Test
+    fun validateExitsInvalidOnBrokenData() {
+        cli("init")
+        val a = id(cli("new", "A", "--json"))
+        val file = fs.list(root / ".issuno" / "items").first { it.name.startsWith(a) }
+        fs.copy(file, root / ".issuno" / "items" / "$a - copy.md")
+        val v = cli("validate", "--json")
+        assertEquals(3, v.code)
+        assertEquals("DUPLICATE_ID", v.json["issues"]!!.jsonArray[0].jsonObject["code"]!!.jsonPrimitive.content)
+        assertEquals(5, cli("show", a).code, "ambiguous id -> conflict")
+    }
+
+    @Test
+    fun globalFlagsMayFollowTheSubcommand() {
+        assertEquals(listOf("--json", "--root", "x", "list", "--", "--json"), hoistGlobalFlags(listOf("list", "--json", "--root", "x", "--", "--json")))
+    }
+}
