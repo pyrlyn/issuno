@@ -65,6 +65,22 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aReplacedItemDirectoryIsAnErrorNotAnEmptyWorkspace() {
+        val w = ws()
+        val id = w.create(NewItem("Still present")).summary.id
+        assertTrue(w.graph().one(id) != null)
+        val items = w.dir / "items"
+        val moved = w.dir / "items-saved"
+        fs.atomicMove(items, moved)
+        fs.write(items) { writeUtf8("not a directory") }
+        val failure = assertFailsWith<IssunoException> { w.graph() }
+        assertEquals("ITEM_SCAN_FAILED", failure.code)
+        fs.delete(items)
+        fs.atomicMove(moved, items)
+        assertTrue(w.graph().one(id) != null)
+    }
+
+    @Test
     fun unchangedEditsDoNotRewriteTheFile() {
         val w = ws()
         val a = w.create(NewItem("Stable", labels = listOf("b", "a"))).summary
