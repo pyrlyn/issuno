@@ -100,6 +100,11 @@ workflow: {
 					run:  "sh scripts/e2e-smoke.sh \(_release)"
 				},
 				{
+					name: "concurrent CLI processes on this OS"
+					if:   "matrix.runs"
+					run:  "sh scripts/e2e-concurrency.sh \(_release)"
+				},
+				{
 					name: "report binary size"
 					run:  "ls -l \(_release) | tee -a \"$GITHUB_STEP_SUMMARY\""
 				},
@@ -148,6 +153,10 @@ workflow: {
 				{
 					name: "smoke test the binary on this OS"
 					run:  "sh scripts/e2e-smoke.sh issuno-cli/build/bin/linuxArm64/releaseExecutable/issuno.kexe"
+				},
+				{
+					name: "concurrent CLI processes on this OS"
+					run:  "sh scripts/e2e-concurrency.sh issuno-cli/build/bin/linuxArm64/releaseExecutable/issuno.kexe"
 				},
 			]
 		}
