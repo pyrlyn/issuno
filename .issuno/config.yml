@@ -1,0 +1,13 @@
+# Issuno project configuration (SPEC 4.17). Personal overrides go in config.local.yml.
+schema_version: 1
+project: {name: issuno, prefix: is}
+id_mode: hash
+default_status: backlog
+statuses:
+  - {name: backlog, category: backlog}
+  - {name: in_progress, category: active}
+  - {name: review, category: review}
+  - {name: blocked, category: blocked}
+  - {name: deferred, category: deferred}
+  - {name: done, category: done}
+  - {name: cancelled, category: cancelled}

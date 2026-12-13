@@ -1,0 +1,48 @@
+# Requirements matrix
+
+One row per requirement group of [SPEC.md](../SPEC.md): phase, interface, accepting test, status.
+Every PR keeps this table current. A row counts as **done** only when its accepting test runs green
+on the commit named in the PR. **Partial** means part of the row works; the gap is named. **Planned**
+means not started. **Blocked** names the blocker. Skipped checks are never counted as green.
+
+Interfaces: CLI · MCP · TUI · Web · Sync. Tests: `core:` = `issuno-core/src/nativeTest`,
+`cli:` = `issuno-cli/src/nativeTest`, `smoke` = `scripts/e2e-smoke.sh` against the built binary.
+
+| Spec item | Phase | Interface | Accepting test | Status |
+|---|---|---|---|---|
+| 4.14 Kotlin/Native single binary, no JVM at runtime | M0 | CLI | CI `build` job on 4 targets; `otool -L`/`ldd` show only system libraries | partial: macOS arm64 and Linux arm64/x64 run locally (x64 emulated); Windows binary is built, but only CI runs it |
+| 4.14 Targets macosArm64, linuxX64, linuxArm64, mingwX64 | M0 | — | CI matrix | partial: **macosX64 dropped** (Kotlin 2.5 no longer compiles it; see decisions-pending.md D1) |
+| 4.14 SQLite statically embedded with FTS5 | M0 | — | `core:WorkspaceTest.searchUsesTheFullTextIndex`; `--version` prints the bundled version | done |
+| 4.15 Startup and query budgets | M0/M2 | CLI | measurements in decisions-pending.md D9 | partial: 1k items within target; at 10k `ready` 278 ms and `list` 636 ms, over the 200 ms target |
+| 4.15 Byte-stable serialization, no diff on re-save | M1 | — | `core:FormatTest.canonicalGoldensRoundTripByteForByte`, `nonCanonicalInputIsCanonicalizedThenStable`, `core:WorkspaceTest.unchangedEditsDoNotRewriteTheFile` | done |
+| 4.15 Portable file names | M1 | — | `core:IdsTest.fileNamesArePortable` | done |
+| 4.15 Atomic writes; interrupted write keeps the old file | M1 | — | `core:WorkspaceTest.interruptedWritesLeaveTheOldFileIntact` | done (multi-file intent journal is M3) |
+| 4.2 Item fields, typed deps, parent, statuses, priorities, AC, comments, notes | M1 | CLI | `cli:CliTest.fullSliceWithExitCodesAndJson`, smoke | done for the fields listed. Others (milestone, streams, lease and so on) are kept but not edited |
+| 4.3 On-disk format with section markers; unknown fields and sections kept | M1 | — | `core:FormatTest.unknownFieldsSectionsAndFreeTextSurvive` | done |
+| 4.4 Hash and counter ids, subtasks `<parent>.<n>` | M1/M2 | CLI | `core:IdsTest.*`, `core:WorkspaceTest.counterModeIssuesSequentialIds`, `parentClosesOnlyAfterItsChildren` | done (references by GitHub number or external id: M7/M12) |
+| 4.4 `ready` computed, separate from status | M2 | CLI | `core:GraphTest.readinessIsComputedAndSeparateFromStatus`, docs/cli.md#readiness | done |
+| Blocking reasons with an unblock step | M2 | CLI | `core:GraphTest.openAndMissingDependenciesBlockWithAnUnblockStep` | done |
+| Duplicate ids, missing references, cycles detected | M2 | CLI | `core:GraphTest.duplicateIdsAreReportedAndBlock`, `cyclesAreFoundDeterministicallyAndBlock`, `validateReportsMissingReferencesAndParentCycles`, `cli:CliTest.validateExitsInvalidOnBrokenData` | done |
+| Deterministic ordering on repeat | M2 | CLI | `core:GraphTest.orderingIsStableUnderShuffledInput`, `core:WorkspaceTest.orderingIsIdenticalAcrossRuns`, `cli:CliTest.repeatedListingIsIdentical` | done |
+| 4.5 SQLite index: incremental, rebuildable, corruption recovery | M2 | CLI | `core:WorkspaceTest.indexPicksUpExternalEditsAndSurvivesCorruption` | done |
+| 4.6 CLI: init/new/edit/show/list/move/close/reopen/ac/comment/note/sub/dep/ready/next/blocked/validate/search/graph/tag | M1/M2 | CLI | `cli:CliTest.*`, smoke | done. Not yet: `rm/restore/archive`, drafts commands, `dep fix`, `doctor`, shell completion |
+| 4.18 `--json` schemas with `schema` field, documented | M1 | CLI | docs/cli.md, `cli:CliTest` asserts schema names | done |
+| 4.19 Exit codes 0–6, 64 and error shape | M1 | CLI | `cli:CliTest.fullSliceWithExitCodesAndJson`, `errorsAreJsonOnStdoutWithJsonFlag`, smoke | done (7 and 8 are reserved for M4/M7) |
+| 4.21 Degraded mode without index | M2 | CLI | code path `Workspace.graph()` fallback | partial: implemented, no dedicated test yet |
+| 4.25 CI generated from CUE, drift check, free runners, mise pins | M0 | — | CI `generated` job; `scripts/gen-ci.sh --check` | done locally. The first CI run is on this PR |
+| 4.25 Release artifacts, checksums, signing, SBOM | M13 | — | — | planned (license open question 4 must be decided first) |
+| 4.5 Op-log, merge driver, cross-branch reads, per-branch versions of one id | M3 | CLI | — | planned |
+| Claim/renew/release/takeover in linked worktrees; stale lease generation rejected | M3 | CLI, MCP | — | planned (PR #1 wording on claim scope is pending review; see D11) |
+| Recovery after a crash between file write and index update | M3 | — | partial cover: `core:WorkspaceTest.interruptedWritesLeaveTheOldFileIntact` | partial |
+| 4.7 MCP over stdio: tiers, resources, root confinement, clean stdout | M4 | MCP | — | planned |
+| `agents install` preview, no auto-execution on import | M4 | CLI | — | planned |
+| 4.12 TUI screens (Overview/Inbox, Board, List, Detail, Graph) | M5 | TUI | — | planned (Figma check at M5) |
+| 4.12 Web on loopback, CSRF/origin, reconnect, SVG graph prototype | M6 | Web | — | planned (open question 1) |
+| 4.8 GitHub two-way sync, dry run, per-field conflicts, rate limits | M7 | Sync | — | planned |
+| PRD → epic → tasks, streams, handoff, merge queue | M8 | CLI, MCP | — | planned |
+| AI builtin (optional): preview, cost, no unapproved paid calls | M9 | CLI | — | planned |
+| Formulas, gates, memory, compaction | M10 | CLI | — | planned |
+| C4 map: observed/draft/ghost/authored, provenance, history, table view | M11 | TUI, Web | — | planned |
+| Import from CCPM, Backlog.md, Beads, Task Master, groma.md | M12 | CLI | — | planned |
+| Workspace, statistics, docs, binaries checked on target OSes | M13 | all | — | planned; **language conflict** (D10) |
+| 4.22 Dogfooding: the repository tracks its own work in `.issuno/` | M1 | CLI | `.issuno/` in this repository, `issuno validate` | done |
