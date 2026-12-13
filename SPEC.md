@@ -699,6 +699,35 @@ Live updates: the server watches the `.issuno/` files and the op-log; any change
 
 Common elements: command palette and search (Ctrl K / `/`), keyboard shortcut help (`?`), toasts, a health indicator (index, sync, duplicate ids), a branch indexing indicator, light/dark/high-contrast themes, English-only UI text kept in one string layer (section 4.24), accessibility requirements from section 4.23, "open in editor", links with state in the URL (web), and all actions are available by both mouse and keyboard.
 
+#### Design source of truth (Figma)
+
+The visual design lives in the Figma file **Issuno — UI**: https://www.figma.com/design/coymZROnrdqlV0JJtpwRT5/Issuno-%E2%80%94-UI (file key `coymZROnrdqlV0JJtpwRT5`). It is the source of truth for **layout, components, tokens and visual states**; this specification remains the source of truth for **behavior, data, commands and the list of screens**. When they disagree, the change that resolves it updates both in the same pull request or Figma edit, and records the decision here (or in section 7 while it is open). Agents and people who add screens follow the rules on the file's "For agents" page (check this specification first; do not delete others' work; build from the shared components and variables; label every frame with its spec section; mark a block "Proposal" if this specification has no section for it yet; keep the contribution log).
+
+State of the file when reviewed (2026-12-13): the file is a wireframe set. Most web screens are block wireframes with titles and short descriptions rather than finished designs; the Architecture map (page 07) and the terminal view (page 08) are built from the Pyrlyn UI kit and TUI kit components and have many states. The file is read through its API and edited only in Figma; this repository does not copy its contents beyond the mapping below.
+
+**Mapping of Figma pages to screens in this specification**
+
+| Figma page | Spec screen (table above) | What the design shows | Difference or gap |
+|---|---|---|---|
+| Foundations | Theme tokens, common elements | Color variables in Light and Dark modes (canvas, surface, sunken, border, text, accent, status colors, priority, dependency wire), a type ramp from Display to Mono, spacing and radius scales | The spec requires light, dark and **high-contrast** themes (4.12, 4.23); high-contrast is not in the file. Status colors cover todo, in-progress, review, done, blocked; the status categories in 4.4 also include ready (computed), deferred and cancelled. Only one priority color token exists, while the spec has P0–P4 |
+| Components | Shared widgets (cards, badges, buttons, menu) | Status badge, button, task card, wireframe block, menu | Not yet listed here; the spec has no component inventory beyond screen contents. Add one when the first screens are implemented |
+| 01 Task board | 2 Board | Filter bar (status, assignee human or agent, label, epic, priority, "ready only", search), columns by status with counts, task cards (id, title, assignee, dependency count, priority), quick add per column, bottom bar (counts by status, what each agent is working on, recent changes) | Swimlanes, drag-and-drop states, lease badge with timer, GitHub number badge, subtask and criteria progress on the card (screen 2) are not drawn. The bottom bar overlaps with screen 1 (Overview) |
+| 02 List / table | 3 List | Dense table: ID, title, status, priority, assignee, epic, depends on | Grouping, bulk actions, saved views and the split view are not drawn on this page (saved views appear on page 09) |
+| 03 Task detail | 4 Item detail | Main column: title and status, description, acceptance criteria, plan and assignee notes, discussion and activity. Side column: fields, dependencies, subtasks, GitHub issue, history. Actions: Link, Edit, Start work | Not drawn: streams, map links, linked documents and decisions, questions and answers, changed files, AI actions, worktree and branch. "Start work" corresponds to claiming (`take` / `ready --claim`, 4.6); the meaning of "Link" is not specified |
+| 04 Dependency graph | 5 Graph / Flow | Filters (epic, status, depth, ready only, find cycles), the DAG with critical path highlighted, selected-node panel (what blocks it, what it unblocks, path to the nearest ready task), graph issues (cycles, dangling dependencies, tasks without an epic), Layout and Critical path buttons | Not drawn: the "next task" explanation and export to DOT/Mermaid/SVG. The graph-issues panel and the Layout control have no counterpart in screen 5 |
+| 05 Epics & PRD | 7 PRDs and epics | Epic list with progress, open tasks, blockers and linked PRD; PRD editor with sections and versions; task breakdown proposed by the agent (with complexity and dependencies) that a person accepts, edits or rejects; breakdown tree; epic progress. Actions: Import PRD, Break PRD into tasks | Not drawn: streams, worktree, sync state, publish and merge buttons. Not in the spec: PRD versions, an explicit accept/edit/reject review of an agent-proposed breakdown, "Import PRD" (the CLI has `prd new` and `prd parse`) |
+| 06 GitHub Issues sync | 13 Sync | Connection (repository, access, direction push only / pull only / both, what to sync), last sync summary, task-to-issue mapping table, conflicts with both versions shown, sync log. Actions: Settings, Sync now | The spec has no sync direction setting (4.8, 4.17 describe two-way sync and a conflict policy); the design has no dry-run plan, queue of pending changes or other trackers |
+| 07 Architecture map | 6 Map | Iso (default), 2D and Layers views; hidden levels; tags filter; focus on each element type (actors, system, container, component, external system); search; revision picker (time machine); collapsed panels; dark theme. The first wireframe is marked superseded | The frames shown do not include task pins, progress rings, the work heat map or agent lease badges, which are the spec's main addition over groma.md (4.11, screen 6) |
+| 08 Terminal view (TUI) | The TUI side of screens 2, 3, 4 and the command palette | Board and command palette built from TUI kit components (tabs, trees, tables, badges, status bar, key hints); an earlier hand-drawn board is marked superseded | Only two of the TUI screens are drawn. The spec names Mosaic as the TUI library (4.12) while the design uses the "Pyrlyn TUI Kit" component vocabulary, and the web mockup's sidebar has a "Terminal" entry that the spec does not describe |
+| 09 Task workflow examples | Screen 3 (saved views, blockers) and screen 4 (blocked item) | List with saved views and a blockers panel; item detail showing it is blocked by a dependency | The spec mentions saved views (screen 3) and a blocked icon (screen 2) but does not describe a blockers panel or the blocked state of the detail screen |
+| For agents | Section 9 (rule for agents) | Contribution rules and log for the Figma file | Section 9 only covers this document; it does not say that UI changes must update the Figma file. This subsection adds that (see above) |
+
+**Spec screens with no design in the file**: 1 Overview, 8 Milestones, 9 Drafts, 10 Documents, 11 Decisions, 12 Agents, 14 Complexity, 15 Research, 16 Statistics, 17 Formulas and molecules, 18 Memory, 19 History, 20 Workspace, 21 Settings, 22 Init wizard. Also absent: empty, loading, error, mobile or narrow-width, high-contrast and keyboard-focus states for the screens that do exist (the file's own rules ask for such states next to each main frame), the command palette on the web, and the "needs attention" indicators (expired leases, sync conflicts, human gates).
+
+**Design elements with no counterpart in the spec**: sync direction (push only, pull only, both); PRD versions; accept/edit/reject of agent-proposed breakdowns; "Import PRD"; the detail screen's "Link" action; the graph's "Layout" control and graph-issues panel; the "Terminal" entry in the web sidebar; the bottom bar of the board. Each is either added to the spec when accepted or removed from the design; see open questions 21–25.
+
+**Naming differences to settle**: the mockups show ids as `ISS-21` (a counter style with prefix `ISS`) and assignees as `@agent-1`, while the spec's default id mode is `hash` with prefix `is` (4.4, open question 9) and writes actors as `agent:<name>` (4.18). The file's cover page also links to an external draft of the UI section instead of this repository; it should point to this section.
+
 Keyboard shortcuts (shared between the TUI and the web): `1…9` — screens, `n` — new task, `e` — edit, `m` — move status, `c` — comment, `a` — check off a criterion, `d` — dependency, `t` — take (claim), `g` — graph, `/` — search, `?` — help, `q` — back/exit.
 
 ### 4.13 How conflicting decisions are reconciled
@@ -1134,6 +1163,12 @@ The first "alpha" slice that is useful every day: M0–M6 + GitHub sync from M7.
 19. Redaction scope (4.16): how aggressive the secret detector should be, how to handle false positives, and whether redaction rewrites stored item text or only outgoing and logged copies.
 20. Whether the generated config and `--json` schemas are published as files in the repository (for editors and agents) and under which path.
 
+21. Which screens need a Figma design before implementation? The file covers 7 of the 22 screens (plus the map and TUI states). Proposal: Overview, Agents, Settings and the Init wizard are designed before M5/M6; the rest follow their phases. Also decide whether every one of the 22 screens is in scope for 1.0 in both the TUI and the web.
+22. Ids and actors in the UI: adopt `ISS-<n>` and `@agent-<n>` as the displayed style (which implies `counter` mode and a different actor format), or update the mockups to the hash style `is-a1b2` and `agent:<name>` (ties to question 9).
+23. Design tokens: should the Foundations variables be exported into the repository (for example a tokens file that the web theme and the TUI palette are generated from) so that code and design cannot drift? The file also needs a high-contrast mode and tokens for the ready, deferred and cancelled statuses and the P0–P4 priorities.
+24. Behaviors present only in the design: sync direction (push only / pull only / both), PRD versions, review (accept, edit, reject) of an agent-proposed breakdown, "Import PRD", the "Link" action on an item, the graph "Layout" control and "graph issues" panel, and the board's bottom bar. Which become spec requirements?
+25. TUI design: the file uses the Pyrlyn TUI Kit vocabulary while this spec chooses Mosaic. Confirm that the kit is only a design vocabulary implemented with Mosaic components, whether the remaining TUI screens need designs, and what the "Terminal" entry in the web sidebar is meant to be (an embedded terminal view, a link to docs, or a leftover).
+
 ---
 
 ## 8. References
@@ -1144,6 +1179,7 @@ The first "alpha" slice that is useful every day: M0–M6 + GitHub sync from M7.
 - Task Master — https://github.com/eyaltoledano/claude-task-master
 - groma.md — https://github.com/MrLesk/groma.md
 - groma.md live demo — https://mrlesk.github.io/groma.md/architecture/auto/?view=iso&hide=
+- UI design (Figma, source of truth for layout, components and tokens; section 4.12) — https://www.figma.com/design/coymZROnrdqlV0JJtpwRT5/Issuno-%E2%80%94-UI
 - Kotlin MCP SDK — https://github.com/modelcontextprotocol/kotlin-sdk
 - Mosaic — https://github.com/JakeWharton/mosaic
 - Clikt — https://github.com/ajalt/clikt
@@ -1173,7 +1209,7 @@ How to do it:
 
 1. Before starting work, read the sections relevant to your task and check them against the current code and the sources (section 8).
 2. If a feature from CCPM, Backlog.md, Beads, Task Master or groma.md is missing, add a row to the inventory (section 2 or 3) stating how it works and where it is in the source code, and describe how it fits into the unified design (section 4).
-3. If your implementation decision differs from the specification, update the specification in the same PR and briefly explain why.
+3. If your implementation decision differs from the specification, update the specification in the same PR and briefly explain why. For UI changes, also check the Figma file (section 4.12) and update it, or leave a comment there, so the design and the text stay in sync.
 4. Move resolved open questions (section 7) into the relevant design section as an accepted decision; add new questions to section 7.
 5. Write in your own words: do not copy code, prompts or texts from the sources (section 5).
 6. Add a row to the changelog below.
@@ -1184,7 +1220,7 @@ How to do it:
 |---|---|---|
 | 2026-12-13 | Claude (research) | First version: inventory of the five sources, UI inventory with screenshots of the groma.md live demo, unified design on Kotlin/Native |
 | 2026-12-13 | Claude | Translated the whole specification into English |
-| 2026-12-13 | Grok Bot | Added sections 4.15–4.25 (non-functional requirements, security and threat model, configuration reference and precedence, format conventions and schema versioning, errors and exit codes, logging and observability, offline behavior, testing strategy per phase, accessibility, language policy, packaging/distribution/CI); added 5.1 (Task Master and the Commons Clause) and 5.2 (review checklist, dependency license policy); corrected the Task Master license in 1.2, 2.4 and 5; made Issuno English-only (removed "i18n ru/en" from M13 and the Russian locale from 4.12, removed the language setting); added a cross-cutting definition of done under section 6; added open questions 11–20; added the glossary (section 10) and references |
+| 2026-12-13 | Grok Bot | Added sections 4.15–4.25 (non-functional requirements, security and threat model, configuration reference and precedence, format conventions and schema versioning, errors and exit codes, logging and observability, offline behavior, testing strategy per phase, accessibility, language policy, packaging/distribution/CI); added 5.1 (Task Master and the Commons Clause) and 5.2 (review checklist, dependency license policy); corrected the Task Master license in 1.2, 2.4 and 5; made Issuno English-only (removed "i18n ru/en" from M13 and the Russian locale from 4.12, removed the language setting); added a cross-cutting definition of done under section 6; added open questions 11–20; added the glossary (section 10) and references; recorded the Figma file as the UI design source of truth in 4.12 and section 8, with a page-to-screen mapping, gaps in both directions and open questions 21–25 |
 
 ---
 
