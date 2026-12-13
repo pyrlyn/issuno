@@ -10,6 +10,7 @@ Commands listed in the specification but not here are not implemented yet.
 | `--json` | One JSON document on stdout. Errors use the same channel (see [Errors](#errors)). |
 | `--plain` | Linear tab-separated rows, no padding, color or box drawing. |
 | `--quiet`, `-q` | Print nothing on success. The exit code still reports the result. |
+| `--timings` | After the command, print one line to stderr with the wall time of each phase: `scan` (listing item files), `index` (SQLite refresh and reads, or parsing files without an index), `query` (graph and readiness), `render`, `output`, then `other` and `total`. Stdout is unchanged (SPEC 4.20). |
 | `--root <dir>` | Project directory. Without it, `.issuno/` is searched upwards from the current directory. |
 | `--version`, `-V` | Version, platform and bundled SQLite version. |
 

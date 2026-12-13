@@ -34,7 +34,7 @@ val fetchSqlite = tasks.register("fetchSqlite") {
 
 kotlin {
     applyDefaultHierarchyTemplate {
-        common { group("native") { group("posix") { withApple(); withLinux() } } }
+        common { group("native") { group("posix") { group("apple"); group("linux") } } }
     }
     listOf(macosArm64(), linuxX64(), linuxArm64(), mingwX64()).forEach { target ->
         target.compilations.getByName("main").cinterops.create("sqlite3") {

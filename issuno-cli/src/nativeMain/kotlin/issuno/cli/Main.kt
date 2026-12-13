@@ -19,6 +19,7 @@ import issuno.core.IssunoException
 import issuno.core.JsonOut
 import issuno.core.Platform
 import issuno.core.Sqlite
+import issuno.core.Timings
 import issuno.core.Workspace
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -41,6 +42,7 @@ class State(
     var plain = false
     var quiet = false
     var root: String? = null
+    var timings: Timings = Timings.OFF
     private var ws: Workspace? = null
 
     fun startDir(): Path = root?.let { r -> if (r.toPath().isAbsolute) r.toPath() else cwd / r } ?: cwd
@@ -51,7 +53,7 @@ class State(
         open(found).also { ws = it }
     }
 
-    fun open(root: Path): Workspace = Workspace(fs, root, clock = clock, actorProvider = actor)
+    fun open(root: Path): Workspace = Workspace(fs, root, clock = clock, actorProvider = actor, timings = timings)
 
     fun close() { ws?.close() }
 }
@@ -61,6 +63,7 @@ class Issuno(private val state: State) : CliktCommand(name = "issuno") {
     private val plain by option("--plain", help = "Plain linear text: no padding, color or borders").flag()
     private val quiet by option("--quiet", "-q", help = "Print nothing on success").flag()
     private val root by option("--root", help = "Project directory (default: search upwards from the current one)")
+    private val timings by option("--timings", help = "Print where time went (scan, index, query, render, output) to stderr").flag()
 
     init {
         versionOption(BuildInfo.VERSION, names = setOf("--version", "-V")) {
@@ -75,6 +78,7 @@ class Issuno(private val state: State) : CliktCommand(name = "issuno") {
         state.plain = plain
         state.quiet = quiet
         state.root = root
+        if (timings) state.timings = Timings(true)
         currentContext.findOrSetObject { state }
     }
 }
@@ -127,6 +131,7 @@ fun runCli(rawArgs: List<String>, state: State, out: (String) -> Unit, err: (Str
         Exit.ERROR.code
     } finally {
         state.close()
+        if (state.timings.enabled) err(state.timings.report())
     }
 }
 
@@ -142,7 +147,7 @@ internal fun hoistGlobalFlags(args: List<String>): List<String> {
         val a = args[i]
         when {
             a == "--" -> { rest += args.subList(i, args.size); break }
-            a in setOf("--json", "--plain", "--quiet", "-q") -> globals += a
+            a in setOf("--json", "--plain", "--quiet", "-q", "--timings") -> globals += a
             a == "--root" && i + 1 < args.size -> { globals += a; globals += args[i + 1]; i++ }
             a.startsWith("--root=") -> globals += a
             else -> rest += a
@@ -175,9 +180,14 @@ abstract class Cmd(name: String, private val helpText: String) : CliktCommand(na
 
     internal fun emit(doc: JsonObject, human: () -> String) {
         when {
-            state.json -> Output.out(JsonOut.encode(doc))
+            state.json -> {
+                val text = state.timings.phase("render") { JsonOut.encode(doc) }
+                state.timings.phase("output") { Output.out(text) }
+            }
             state.quiet -> {}
-            else -> human().takeIf { it.isNotEmpty() }?.let { Output.out(it.trimEnd('\n')) }
+            else -> state.timings.phase("render") { human() }.takeIf { it.isNotEmpty() }?.let { text ->
+                state.timings.phase("output") { Output.out(text.trimEnd('\n')) }
+            }
         }
     }
 
