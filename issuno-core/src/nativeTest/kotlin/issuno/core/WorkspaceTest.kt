@@ -227,6 +227,23 @@ class WorkspaceTest {
     }
 
     @Test
+    fun fullTextIndexFollowsEditsRenamesAndDeletions() {
+        val w = ws()
+        val a = w.create(NewItem("Login form", description = "Handles password reset")).summary
+        val b = w.create(NewItem("Signup form", description = "Collects a password too")).summary
+        assertEquals(setOf(a.id, b.id), w.search("password").second.map { it.id }.toSet())
+        // A title change renames the file: the row of the old path must not linger in the index.
+        w.edit(a.id, title = "Sign-in page", section = "description", setText = "Handles magic links")
+        assertEquals(listOf(b.id), w.search("password").second.map { it.id })
+        assertEquals(listOf(a.id), w.search("magic").second.map { it.id })
+        assertEquals(emptyList(), w.search("login").second.map { it.id })
+        fs.delete(w.dir / w.graph().one(b.id)!!.path)
+        assertEquals(emptyList(), w.search("password").second.map { it.id })
+        w.close()
+        assertEquals(listOf(a.id), ws(w.root, init = false).search("magic").second.map { it.id }, "the index on disk agrees")
+    }
+
+    @Test
     fun uninitializedAndNewerSchemaAreRefused() {
         val w = ws(init = false)
         assertEquals("NOT_INITIALIZED", assertFailsWith<IssunoException> { w.graph() }.code)
