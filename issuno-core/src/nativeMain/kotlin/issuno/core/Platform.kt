@@ -35,4 +35,10 @@ object Platform {
 /** stdout of a shell command line, or null when it cannot run or exits non-zero. */
 internal expect fun commandOutput(cmd: String): String?
 
+/**
+ * Create [path] with [text], failing with an IOException when it already exists. Two processes
+ * racing here must never both succeed: the id and item locks depend on it.
+ */
+internal expect fun createExclusive(fs: okio.FileSystem, path: okio.Path, text: String)
+
 fun Instant.rfc3339(): String = Instant.fromEpochSeconds(epochSeconds).toString()

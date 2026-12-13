@@ -439,7 +439,7 @@ class Workspace(
         val deadline = wallMillis() + LOCK_TIMEOUT.inWholeMilliseconds
         while (true) {
             try {
-                fs.write(lock, mustCreate = true) { writeUtf8("${wallMillis()}\n") }
+                createExclusive(fs, lock, "${wallMillis()}\n")
                 break
             } catch (e: IOException) {
                 if (wallMillis() > deadline) conflict("LOCK_TIMEOUT", "lock $lock is held by another process", "if no issuno process is running, delete $lock")
