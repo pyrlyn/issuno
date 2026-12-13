@@ -172,6 +172,40 @@ class WorkspaceTest {
     }
 
     @Test
+    fun createKeepsIdLockThroughPublicationAndReleasesItOnFailure() {
+        val w = ws(mode = IdMode.COUNTER)
+        val lock = w.dir / ".cache" / "locks" / "id.lock"
+        val observed = mutableListOf<Boolean>()
+        val other = Workspace(fs, w.root, clock = {
+            observed += fs.exists(lock)
+            clock
+        }).also { opened += it }
+
+        val item = other.create(NewItem("Published")).summary
+        assertEquals("is-1", item.id)
+        assertTrue(observed.isNotEmpty() && observed.all { it }, "all reads while creating run under the lock")
+        assertFalse(fs.exists(lock))
+        assertFailsWith<IssunoException> { other.create(NewItem("")) }
+        assertFalse(fs.exists(lock), "invalid input also releases the lock")
+    }
+
+    @Test
+    fun editRejectsAnExistingCycleInTheProposedParentChain() {
+        val w = ws()
+        val a = w.create(NewItem("A")).summary
+        val b = w.create(NewItem("B", parent = a.id)).summary
+        val child = w.create(NewItem("Child")).summary
+        // Simulate a cycle imported from another worktree.
+        val doc = w.load(a)
+        doc.setStr("parent", b.id)
+        w.atomicWrite(w.dir / a.path, ItemFormat.write(doc))
+
+        val error = assertFailsWith<IssunoException> { w.edit(child.id, parent = a.id) }
+        assertEquals("PARENT_CYCLE", error.code)
+        assertEquals(null, w.load(child).str("parent"))
+    }
+
+    @Test
     fun orderingIsIdenticalAcrossRuns() {
         val w = ws()
         repeat(15) { w.create(NewItem("item $it", priority = PRIORITIES[it % 3])) }

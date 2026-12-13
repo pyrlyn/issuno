@@ -135,6 +135,13 @@ class Workspace(
     // ---------------------------------------------------------------- mutations
 
     fun create(n: NewItem): Changed {
+        config // Preserve the not-initialized error without creating a lock directory.
+        return withLock("id") { createLocked(n) }
+    }
+
+    // Hold the lock from the graph snapshot through publication so neither counter, hash
+    // nor subtask IDs can be selected twice by concurrent local writers.
+    private fun createLocked(n: NewItem): Changed {
         val g = graph()
         val title = n.title.trim()
         if (title.isEmpty()) invalid("TITLE_MISSING", "title must not be empty")
@@ -150,7 +157,7 @@ class Workspace(
         val existing = g.byId.keys
         val id = when {
             n.subtask -> Ids.subtaskId(parent!!, existing)
-            config.idMode == IdMode.COUNTER -> withLock("id") { Ids.counterId(config.prefix, graph().byId.keys, config.zeroPad) }
+            config.idMode == IdMode.COUNTER -> Ids.counterId(config.prefix, existing, config.zeroPad)
             else -> Ids.hashId(config.prefix, title, now, actor, existing)
         }
         if (deps.any { it.id == id }) invalid("DEP_SELF", "an item cannot depend on itself")
@@ -179,6 +186,11 @@ class Workspace(
 
     /** Applies [edit] to one item; [edit] returns the changed field names, or empty for no change. */
     fun mutate(ref: String, edit: (ItemDoc, Graph) -> Set<String>): Changed {
+        config
+        return withLock("id") { mutateLocked(ref, edit) }
+    }
+
+    private fun mutateLocked(ref: String, edit: (ItemDoc, Graph) -> Set<String>): Changed {
         val g = graph()
         val s = resolve(ref, g)
         val doc = load(s)
@@ -219,7 +231,13 @@ class Workspace(
                 else {
                     val target = resolve(p, g).id
                     var c: String? = target
-                    while (c != null) { if (c == id) invalid("PARENT_CYCLE", "$target is $id or one of its descendants"); c = g.one(c)?.parent }
+                    val seen = mutableSetOf<String>()
+                    while (c != null) {
+                        if (c == id || !seen.add(c)) {
+                            invalid("PARENT_CYCLE", "linking $id to $target would create or join a parent cycle")
+                        }
+                        c = g.one(c)?.parent
+                    }
                     set("parent", target)
                 }
             }
