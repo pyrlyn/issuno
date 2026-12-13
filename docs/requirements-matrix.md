@@ -36,7 +36,7 @@ Interfaces: CLI · MCP · TUI · Web · Sync. Tests: `core:` = `issuno-core/src/
 | Recovery after a crash between file write and index update | M3 | — | partial cover: `core:WorkspaceTest.interruptedWritesLeaveTheOldFileIntact` | partial |
 | 4.7 MCP over stdio: tiers, resources, root confinement, clean stdout | M4 | MCP | — | planned |
 | `agents install` preview, no auto-execution on import | M4 | CLI | — | planned |
-| 4.12 TUI screens (Overview/Inbox, Board, List, Detail, Graph) | M5 | TUI | — | planned (Figma check at M5) |
+| 4.12 TUI screens (Overview/Inbox, Board, List, Detail, Graph) | M5 | TUI (tessera) | — | planned; blocked on D14 (tessera artifact, Windows); Figma check at M5 |
 | 4.12 Web on loopback, CSRF/origin, reconnect, SVG graph prototype | M6 | Web | — | planned (open question 1) |
 | 4.8 GitHub two-way sync, dry run, per-field conflicts, rate limits | M7 | Sync | — | planned |
 | PRD → epic → tasks, streams, handoff, merge queue | M8 | CLI, MCP | — | planned |
