@@ -56,17 +56,10 @@ class Workspace(
         return c
     }
 
-    private fun itemFiles(): Map<String, Path> {
-        val out = mutableMapOf<String, Path>()
+    private fun itemFiles(): Map<String, ItemFile> {
+        val out = mutableMapOf<String, ItemFile>()
         for (sub in listOf("items", "drafts")) {
-            val d = dir / sub
-            if (!fs.exists(d)) continue
-            for (p in fs.list(d)) {
-                if (!p.name.endsWith(".md")) continue
-                val meta = fs.metadataOrNull(p) ?: continue
-                if (!meta.isRegularFile || meta.symlinkTarget != null) continue
-                out["$sub/${p.name}"] = p
-            }
+            for (f in listItemFiles(fs, dir / sub)) out["$sub/${f.name}"] = f
         }
         return out.entries.sortedBy { it.key }.associate { it.key to it.value }
     }
@@ -104,7 +97,7 @@ class Workspace(
                     indexBroken = true
                     null
                 }
-            } ?: files.map { (rel, abs) -> Index.scan(rel, fs.read(abs) { readUtf8() }) }
+            } ?: files.map { (rel, f) -> Index.scan(rel, fs.read(f.path) { readUtf8() }) }
         }
         return timings.phase("query") {
             val g = Graph(scanned.mapNotNull { it.summary }, config, clock(), scanned.mapNotNull { it.error })

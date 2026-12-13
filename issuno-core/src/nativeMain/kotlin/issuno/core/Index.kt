@@ -4,7 +4,6 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import okio.ByteString.Companion.toByteString
 import okio.FileSystem
-import okio.Path
 
 /** One item file as found on disk, before or after parsing. */
 class Scanned(val path: String, val summary: Summary?, val error: ParseError?, val body: String)
@@ -15,19 +14,18 @@ class Scanned(val path: String, val summary: Summary?, val error: ParseError?, v
  */
 class Index private constructor(private val db: Sqlite) : AutoCloseable {
 
-    /** Brings the index in line with [files] (relative path -> absolute path) and returns every row. */
-    fun sync(fs: FileSystem, files: Map<String, Path>, wallMillis: Long): List<Scanned> = db.transaction {
+    /** Brings the index in line with [files] (keyed by path relative to `.issuno/`) and returns every row. */
+    fun sync(fs: FileSystem, files: Map<String, ItemFile>, wallMillis: Long): List<Scanned> = db.transaction {
         val known = db.query("SELECT path, mtime, size, indexed_at, hash FROM files") {
             it.str(0)!! to FileRow(it.long(1), it.long(2), it.long(3), it.str(4)!!)
         }.toMap()
-        for ((rel, abs) in files) {
-            val meta = fs.metadata(abs)
-            val mtime = meta.lastModifiedAtMillis ?: 0L
-            val size = meta.size ?: -1L
+        for ((rel, f) in files) {
+            val mtime = f.mtimeMillis
+            val size = f.size
             val row = known[rel]
             // Trust the row only when the file was not modified within the racy window of the last indexing.
             if (row != null && row.mtime == mtime && row.size == size && mtime < row.indexedAt - RACY_MS) continue
-            val bytes = fs.read(abs) { readByteString() }
+            val bytes = fs.read(f.path) { readByteString() }
             val hash = bytes.sha256().hex()
             if (row != null && row.hash == hash) {
                 db.update("UPDATE files SET mtime=?, size=?, indexed_at=? WHERE path=?", mtime, size, wallMillis, rel)
