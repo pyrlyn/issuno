@@ -20,7 +20,7 @@ data class ParseError(val path: String, val code: String, val message: String)
 /** The whole graph at one moment: computed once per command, shared by every query. */
 class Graph(val items: List<Summary>, val config: Config, val now: Instant, val parseErrors: List<ParseError> = emptyList()) {
     val byId: Map<String, List<Summary>> = items.groupBy { it.id }
-    val children: Map<String, List<Summary>> = items.filter { it.parent != null }.groupBy { it.parent!! }
+    val children: Map<String, List<Summary>> = items.mapNotNull { s -> s.parent?.let { it to s } }.groupBy({ it.first }, { it.second })
     val duplicates: Map<String, List<Summary>> = byId.filterValues { it.size > 1 }
 
     fun one(id: String): Summary? = byId[id]?.singleOrNull()
@@ -30,30 +30,30 @@ class Graph(val items: List<Summary>, val config: Config, val now: Instant, val 
     /** Items inside a cycle of blocking dependencies (Tarjan SCC, deterministic order). */
     val cycles: List<List<String>> by lazy {
         val ids = byId.keys.sorted()
-        val edges = ids.associateWith { id ->
-            byId[id].orEmpty().flatMap { s -> s.deps.filter { it.known?.blocking == true }.map { it.id } }
-                .filter { it in byId }.distinct().sorted()
+        val pos = ids.withIndex().associate { (i, id) -> id to i }
+        val edges = ids.map { id ->
+            byId[id].orEmpty().flatMap { s -> s.deps.filter { it.known?.blocking == true }.mapNotNull { pos[it.id] } }.distinct().sorted()
         }
-        val index = HashMap<String, Int>()
-        val low = HashMap<String, Int>()
-        val onStack = HashSet<String>()
-        val stack = ArrayDeque<String>()
+        val index = IntArray(ids.size) { -1 }
+        val low = IntArray(ids.size)
+        val onStack = BooleanArray(ids.size)
+        val stack = ArrayDeque<Int>()
         val out = mutableListOf<List<String>>()
         var counter = 0
-        fun strong(v: String) {
+        fun strong(v: Int) {
             index[v] = counter; low[v] = counter; counter++
-            stack.addLast(v); onStack += v
-            for (w in edges[v].orEmpty()) {
-                if (w !in index) { strong(w); low[v] = minOf(low[v]!!, low[w]!!) }
-                else if (w in onStack) low[v] = minOf(low[v]!!, index[w]!!)
+            stack.addLast(v); onStack[v] = true
+            for (w in edges[v]) {
+                if (index[w] < 0) { strong(w); low[v] = minOf(low[v], low[w]) }
+                else if (onStack[w]) low[v] = minOf(low[v], index[w])
             }
             if (low[v] == index[v]) {
                 val comp = mutableListOf<String>()
-                do { val w = stack.removeLast(); onStack -= w; comp += w } while (w != v)
-                if (comp.size > 1 || edges[v].orEmpty().contains(v)) out += comp.sorted()
+                do { val w = stack.removeLast(); onStack[w] = false; comp += ids[w] } while (w != v)
+                if (comp.size > 1 || v in edges[v]) out += comp.sorted()
             }
         }
-        ids.forEach { if (it !in index) strong(it) }
+        ids.indices.forEach { if (index[it] < 0) strong(it) }
         out.sortedBy { it.first() }
     }
 
@@ -66,7 +66,7 @@ class Graph(val items: List<Summary>, val config: Config, val now: Instant, val 
     /** Own blocking reasons, without parent propagation; used to explain an ancestor's block. */
     private fun ownBlocking(s: Summary): List<Reason> {
         val out = mutableListOf<Reason>()
-        if (s.id in duplicates) out += Reason("DUPLICATE_ID", s.id, "id ${s.id} is used by ${duplicates[s.id]!!.size} files", "run `issuno validate` and give one file a new id", true)
+        duplicates[s.id]?.let { files -> out += Reason("DUPLICATE_ID", s.id, "id ${s.id} is used by ${files.size} files", "run `issuno validate` and give one file a new id", true) }
         if (config.category(s.status) == Category.BLOCKED) out += Reason("STATUS_BLOCKED", null, "status is '${s.status}'", "move it to a backlog status when the blocker is gone", true)
         if (s.id in inCycle) {
             val cycle = cycles.first { s.id in it }
@@ -133,7 +133,7 @@ class Graph(val items: List<Summary>, val config: Config, val now: Instant, val 
             if (v == from) {
                 val path = mutableListOf(from)
                 var c = from
-                while (c != to) { c = prev[c]!!; path += c }
+                while (c != to) { c = prev.getValue(c); path += c }
                 return listOf(from) + path.reversed()
             }
             for (s in byId[v].orEmpty()) for (d in s.deps) if (d.known?.blocking == true && seen.add(d.id)) {
