@@ -58,6 +58,12 @@ class McpTest {
 
     private fun ws(dir: Path = root) = Workspace(fs, dir, clock = { now }, actorProvider = { "agent:setup" })
 
+    /** A `file://` URI for [p]: `file:///C:/x` for a Windows path, `file:///x` for a POSIX one. */
+    private fun fileUri(p: Path): String {
+        val s = p.toString().replace('\\', '/').replace(" ", "%20")
+        return if (s.startsWith("/")) "file://$s" else "file:///$s"
+    }
+
     private fun server(start: Path = root, options: McpOptions = McpOptions()) =
         IssunoMcp(fs, start, "test", options, clock = { now }, env = { null }, fallbackActor = { "agent:fallback" })
 
@@ -304,7 +310,7 @@ class McpTest {
         a.close()
 
         // With client roots, only they are approved, whatever directory the server started in.
-        val b = Client(server(start = outside), roots = listOf("file://${root.toString().replace(" ", "%20")}"))
+        val b = Client(server(start = outside), roots = listOf(fileUri(root)))
         b.initialize()
         b.ok("item_create", args("title" to "Lands in the client root"))
         assertEquals(1, ws().use { it.graph().items.size })
@@ -317,7 +323,7 @@ class McpTest {
         init()
         val sub = root / "pkg"
         fs.createDirectories(sub)
-        val c = Client(server(start = tmp), roots = listOf("file://$sub"))
+        val c = Client(server(start = tmp), roots = listOf(fileUri(sub)))
         c.initialize()
         assertEquals("ROOT_NOT_APPROVED", c.err("item_list").str("code"), "the search upwards must not leave the client's root")
         c.close()
@@ -369,7 +375,7 @@ class McpTest {
         init()
         // Resolving the project asks the client for its roots; the handler suspends on that round trip.
         // Without strict ordering the claim would overtake the create and find nothing.
-        val c = Client(server(), roots = listOf("file://$root"))
+        val c = Client(server(), roots = listOf(fileUri(root)))
         c.initialize()
         val calls = listOf(
             "item_create" to args("title" to "First"),
