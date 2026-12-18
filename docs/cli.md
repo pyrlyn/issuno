@@ -1,4 +1,4 @@
-# Issuno CLI contract (alpha, M0–M2)
+# Issuno CLI contract (alpha, M0–M2, first M4 slice)
 
 This page is the machine contract for the commands that exist today. It follows SPEC 4.6, 4.18 and 4.19.
 Commands listed in the specification but not here are not implemented yet.
@@ -38,10 +38,12 @@ Environment: `ISSUNO_ACTOR` overrides the actor (otherwise `git config user.name
 | `dep add ID TARGET [--type T]` | Records that ID waits for TARGET (for blocking types). Refused (exit 3) if it would close a cycle. |
 | `dep rm ID TARGET [--type T]` / `dep tree ID` | Removes a dependency / prints the upstream tree, a text alternative to the graph. |
 | `ready [-n N]` / `next` / `blocked` | See [Readiness](#readiness). Exit 2 when the list is empty. |
+| `ready --claim [--id ID] [--agent A]` | Takes the first ready item (or ID) for A (default: the actor): first `active` status, A added to the assignees, under the id lock. Prints the item; exit 2 if nothing is ready; exit 5 (`NOT_READY`) if ID is not ready; repeating your own claim is a no-op with a note. No lease yet (decisions-pending.md D16). `--id`/`--agent` without `--claim` exit 64. |
 | `validate` | Parse errors, duplicate ids, missing references, cycles, unknown statuses, bad timestamps. Exit 3 on errors. |
 | `search TEXT` | FTS5 search over titles and bodies. Words are matched literally; FTS operators in the input have no effect. |
 | `graph [-f text\|dot\|mermaid]` | Dependency and parent edges. |
 | `tag list` / `reindex` | Tag counts / rebuild the SQLite index from the files. |
+| `mcp [--tier core\|standard\|all] [--read-only] [--transport stdio]` | MCP server over stdio until stdin ends. See [mcp.md](mcp.md). `--transport http` exits 6 (comes with `issuno web`, M6). |
 
 ## Readiness
 
@@ -75,7 +77,7 @@ fields are only added.
 
 | Schema | Produced by | Shape |
 |---|---|---|
-| `issuno.item/1` | `new`, `edit`, `show`, `move`, `close`, `reopen`, `ac …`, `comment`, `note`, `sub add`, `dep add/rm` | `{schema, note?, item}` |
+| `issuno.item/1` | `new`, `edit`, `show`, `move`, `close`, `reopen`, `ac …`, `comment`, `note`, `sub add`, `dep add/rm`, `ready --claim` | `{schema, note?, item}` |
 | `issuno.list/1`, `issuno.ready/1`, `issuno.blocked/1`, `issuno.search/1` | `list`, `ready`, `blocked`, `search` | `{schema, count, items: [summary]}` |
 | `issuno.next/1` | `next` | `{schema, item: summary \| null, reason}` |
 | `issuno.validate/1` | `validate` | `{schema, ok, errors, warnings, issues: [{severity, code, message, id?, path?, refs?}]}` |
@@ -83,7 +85,9 @@ fields are only added.
 | `issuno.graph/1` | `graph` | `{schema, format, text}` |
 | `issuno.init/1` | `init` | `{schema, root, already_initialized, created: [path]}` |
 | `issuno.tags/1`, `issuno.reindex/1` | `tag list`, `reindex` | `{schema, tags: [{tag, count}]}` / `{schema, items, errors}` |
-| `issuno.error/1` | any failure with `--json` | `{schema, error: {code, exit, message, hint?, details?}}` |
+| `issuno.board/1` | MCP resource `issuno://board` | `{schema, columns: [{category, statuses, count, items?}]}` |
+| `issuno.discover/1` | MCP tool `issuno_discover` | `{schema, tier, tools: [{name, tier, title, description, read_only, listed, permitted, input_schema?}]}` |
+| `issuno.error/1` | any failure with `--json`; failed MCP tool calls | `{schema, error: {code, exit, message, hint?, details?}}` |
 
 **summary**: `id, title, type, status, category, priority, tag, parent, labels[], assignees[], deps[{type,id}],
 ready, blocked, reasons[{code, blocking, ref?, message, hint?}], created, updated, draft, path`.
@@ -103,9 +107,10 @@ ready, blocked, reasons[{code, blocking, ref?, message, hint?}], created, update
 | 4 | not_found | unknown id, unknown criterion number, missing dependency to remove |
 | 5 | conflict | ambiguous (duplicated) id, lock timeout |
 | 6 | precondition | not initialized, newer `schema_version`, closing a parent with open children, a lock file or lock directory cannot be created (`LOCK_UNAVAILABLE`) |
+| 8 | denied | MCP permission refusals: `READ_ONLY`, `TOOL_DENIED`, `ROOT_NOT_APPROVED` |
 | 64 | usage | unknown command or flag, missing argument |
 
-Codes 7 (remote) and 8 (denied) are reserved for sync and permissions (M4, M7).
+Code 7 (remote) is reserved for sync (M7).
 
 ## Errors
 

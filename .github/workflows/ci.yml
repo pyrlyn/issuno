@@ -73,10 +73,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
       - name: unit, format and e2e tests
         if: matrix.runs
-        run: ./gradlew --no-daemon :issuno-core:${{ matrix.target }}Test :issuno-cli:${{ matrix.target }}Test
+        run: ./gradlew --no-daemon :issuno-core:${{ matrix.target }}Test :issuno-mcp:${{ matrix.target }}Test :issuno-cli:${{ matrix.target }}Test
       - name: link test binaries for the arm64 runner
         if: '!matrix.runs'
-        run: ./gradlew --no-daemon :issuno-core:linkDebugTest${{ matrix.task }} :issuno-cli:linkDebugTest${{ matrix.task }}
+        run: ./gradlew --no-daemon :issuno-core:linkDebugTest${{ matrix.task }} :issuno-mcp:linkDebugTest${{ matrix.task }} :issuno-cli:linkDebugTest${{ matrix.task }}
       - name: upload test reports
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -92,6 +92,9 @@ jobs:
       - name: concurrent CLI processes on this OS
         if: matrix.runs
         run: sh scripts/e2e-concurrency.sh issuno-cli/build/bin/${{ matrix.target }}/releaseExecutable/${{ matrix.bin }}
+      - name: MCP over stdio on this OS
+        if: matrix.runs
+        run: sh scripts/e2e-mcp.sh issuno-cli/build/bin/${{ matrix.target }}/releaseExecutable/${{ matrix.bin }}
       - name: report binary size
         run: ls -l issuno-cli/build/bin/${{ matrix.target }}/releaseExecutable/${{ matrix.bin }} | tee -a "$GITHUB_STEP_SUMMARY"
       - name: upload binary
@@ -107,6 +110,7 @@ jobs:
           name: tests-${{ matrix.target }}
           path: |-
             issuno-core/build/bin/${{ matrix.target }}/debugTest/test.kexe
+            issuno-mcp/build/bin/${{ matrix.target }}/debugTest/test.kexe
             issuno-cli/build/bin/${{ matrix.target }}/debugTest/test.kexe
             issuno-cli/build/bin/${{ matrix.target }}/releaseExecutable/${{ matrix.bin }}
           retention-days: 1
@@ -125,10 +129,13 @@ jobs:
           name: tests-linuxArm64
       - name: unit, format and e2e tests
         run: |-
-          chmod +x issuno-core/build/bin/linuxArm64/debugTest/test.kexe issuno-cli/build/bin/linuxArm64/debugTest/test.kexe issuno-cli/build/bin/linuxArm64/releaseExecutable/issuno.kexe
+          chmod +x issuno-core/build/bin/linuxArm64/debugTest/test.kexe issuno-mcp/build/bin/linuxArm64/debugTest/test.kexe issuno-cli/build/bin/linuxArm64/debugTest/test.kexe issuno-cli/build/bin/linuxArm64/releaseExecutable/issuno.kexe
           (cd issuno-core && ISSUNO_TESTDATA=src/commonTest/testdata ./build/bin/linuxArm64/debugTest/test.kexe)
+          (cd issuno-mcp && ./build/bin/linuxArm64/debugTest/test.kexe)
           (cd issuno-cli && ./build/bin/linuxArm64/debugTest/test.kexe)
       - name: smoke test the binary on this OS
         run: sh scripts/e2e-smoke.sh issuno-cli/build/bin/linuxArm64/releaseExecutable/issuno.kexe
       - name: concurrent CLI processes on this OS
         run: sh scripts/e2e-concurrency.sh issuno-cli/build/bin/linuxArm64/releaseExecutable/issuno.kexe
+      - name: MCP over stdio on this OS
+        run: sh scripts/e2e-mcp.sh issuno-cli/build/bin/linuxArm64/releaseExecutable/issuno.kexe

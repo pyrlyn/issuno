@@ -24,6 +24,7 @@ data class Config(
     val zeroPad: Int,
     val defaultStatus: String,
     val statuses: List<StatusDef>,
+    val mcp: McpConfig = McpConfig(),
 ) {
     fun category(status: String): Category? = statuses.firstOrNull { it.name == status }?.category
     fun firstOf(category: Category): String =
@@ -41,6 +42,21 @@ data class Config(
             StatusDef("done", Category.DONE),
             StatusDef("cancelled", Category.CANCELLED),
         )
+    }
+}
+
+/**
+ * `mcp.*` keys (SPEC 4.17, 4.16). [tier] null means the built-in default. [allow] null means every tool;
+ * [deny] wins over [allow]. Tiers only save context; these permissions are the security boundary.
+ */
+data class McpConfig(
+    val tier: String? = null,
+    val readOnly: Boolean = false,
+    val allow: List<String>? = null,
+    val deny: List<String> = emptyList(),
+) {
+    companion object {
+        val TIERS = listOf("core", "standard", "all")
     }
 }
 
@@ -66,6 +82,14 @@ enum class DepType(val wire: String, val blocking: Boolean) {
 data class Dep(val type: String, val id: String) : Comparable<Dep> {
     val known: DepType? get() = DepType.parse(type)
     override fun compareTo(other: Dep): Int = compareValuesBy(this, other, { it.type }, { it.id })
+
+    companion object {
+        /** `ID` or `TYPE:ID`; the default type is blocks. */
+        fun parse(spec: String): Dep {
+            val idx = spec.indexOf(':')
+            return if (idx > 0 && DepType.parse(spec.substring(0, idx)) != null) Dep(spec.substring(0, idx), spec.substring(idx + 1)) else Dep("blocks", spec)
+        }
+    }
 }
 
 val ITEM_TYPES = listOf("epic", "feature", "task", "subtask", "bug", "chore", "spike", "decision-task", "gate", "message")

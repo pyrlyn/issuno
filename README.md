@@ -22,6 +22,9 @@ issuno list --json                                # stable machine output
 
 The command reference, JSON schemas, exit codes and the exact readiness rules are in [docs/cli.md](docs/cli.md).
 
+Agents can use Issuno through MCP over stdio: register the command `issuno mcp` with your client.
+Tools, resources, prompts, permissions and root rules are in [docs/mcp.md](docs/mcp.md).
+
 ## Build
 
 You need a JDK 21 (build time only), for example via [mise](https://mise.jdx.dev) (`mise install`). The

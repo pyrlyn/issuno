@@ -2,6 +2,7 @@ package issuno.cli
 
 import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.NoOpCliktCommand
+import com.github.ajalt.clikt.core.UsageError
 import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.ajalt.clikt.parameters.arguments.multiple
 import com.github.ajalt.clikt.parameters.options.default
@@ -18,7 +19,14 @@ import issuno.core.DepType
 import issuno.core.Exit
 import issuno.core.Graph
 import issuno.core.IdMode
+import issuno.core.IssunoException
+import issuno.core.McpConfig
+import issuno.core.Platform
+import issuno.mcp.IssunoMcp
+import issuno.mcp.McpOptions
+import issuno.mcp.serveStdio
 import issuno.core.ITEM_TYPES
+import issuno.core.ItemQuery
 import issuno.core.JsonOut
 import issuno.core.NewItem
 import issuno.core.PRIORITIES
@@ -115,10 +123,7 @@ internal fun Cmd.emitChanged(c: Changed, verb: String) = emit(JsonOut.item(c.sum
     "${c.summary.id}: ${c.note ?: verb}"
 }
 
-internal fun parseDep(spec: String): Dep {
-    val idx = spec.indexOf(':')
-    return if (idx > 0 && spec.substring(0, idx) in depTypes) Dep(spec.substring(0, idx), spec.substring(idx + 1)) else Dep("blocks", spec)
-}
+internal fun parseDep(spec: String): Dep = Dep.parse(spec)
 
 // ---------------------------------------------------------------------------------------- commands
 
@@ -211,30 +216,12 @@ class ListCmd : Cmd("list", "List items (open ones by default), sorted by priori
     private val ready by option("--ready").flag()
     private val blocked by option("--blocked").flag()
     private val all by option("--all", help = "Include done and cancelled items").flag()
-    private val sort by option("--sort").choice("priority", "created", "updated", "id").default("priority")
+    private val sort by option("--sort").choice(*ItemQuery.SORTS.toTypedArray()).default("priority")
 
     override fun run() {
         val g = ws.graph()
         val parentId = parent?.let { ws.resolve(it, g).id }
-        var items = g.items.filter { s ->
-            val cat = g.config.category(s.status)
-            (all || status.isNotEmpty() || category.isNotEmpty() || cat?.closed != true) &&
-                (status.isEmpty() || s.status in status) &&
-                (category.isEmpty() || cat?.wire in category) &&
-                (type.isEmpty() || s.type in type) &&
-                (label.isEmpty() || label.all { it in s.labels }) &&
-                (assignee.isEmpty() || assignee.any { it in s.assignees }) &&
-                (tag == null || s.tag == tag) &&
-                (parentId == null || s.parent == parentId) &&
-                (!ready || g.readiness(s).ready) &&
-                (!blocked || g.readiness(s).blocked)
-        }
-        items = when (sort) {
-            "created" -> items.sortedWith(compareBy<Summary>({ it.created ?: "" }, { it.id }))
-            "updated" -> items.sortedWith(compareByDescending<Summary> { it.updated ?: "" }.thenBy { it.id })
-            "id" -> items.sortedBy { it.id }
-            else -> items.sortedWith(SUMMARY_ORDER)
-        }
+        val items = g.query(ItemQuery(status, category, type, label, assignee, tag, ready, blocked, all, sort), parentId)
         emit(JsonOut.list("issuno.list/1", items, g)) { items.joinToString("\n") { row(it, g, state.plain) } }
     }
 }
@@ -318,11 +305,25 @@ class DepTreeCmd : Cmd("tree", "Show what ID waits for, as an indented tree (tex
 
 class ReadyCmd : Cmd("ready", "Items that can be started now (exit 2 when there are none). See docs/cli.md for the rules.") {
     private val limit by option("--limit", "-n").int()
+    private val claim by option("--claim", help = "Claim the first ready item (or --id): move it to the active status and assign the agent").flag()
+    private val agent by option("--agent", help = "Who claims (default: the actor, ISSUNO_ACTOR or git user.name)")
+    private val id by option("--id", help = "With --claim: claim this item instead of the first ready one")
     override fun run() {
+        if (claim) return claimOne()
+        if (agent != null || id != null) throw UsageError("--agent and --id need --claim")
         val g = ws.graph()
         val items = g.ready().let { l -> limit?.let { l.take(it) } ?: l }
         emit(JsonOut.list("issuno.ready/1", items, g)) { if (items.isEmpty()) "nothing is ready" else items.joinToString("\n") { row(it, g, state.plain) } }
         if (items.isEmpty()) exit(Exit.NOTHING)
+    }
+
+    private fun claimOne() {
+        val c = ws.claim(id, agent ?: ws.actor)
+        if (c == null) {
+            emit(JsonOut.list("issuno.ready/1", emptyList(), ws.graph())) { "nothing is ready" }
+            exit(Exit.NOTHING)
+        }
+        emitChanged(c, "claimed by ${agent ?: ws.actor}")
     }
 }
 
@@ -343,14 +344,8 @@ class BlockedCmd : Cmd("blocked", "Items that cannot proceed, with the reason an
 class NextCmd : Cmd("next", "The single best item to start now, with the reason it was chosen.") {
     override fun run() {
         val g = ws.graph()
-        val ready = g.ready()
-        val pick = ready.firstOrNull()
-        val why = pick?.let { "highest priority ready item (${it.priority}), oldest first; ${ready.size - 1} other ready item(s)" }
-        emit(buildJsonObject {
-            put("schema", "issuno.next/1")
-            put("item", pick?.let { JsonOut.summary(it, g) } ?: kotlinx.serialization.json.JsonNull)
-            put("reason", why)
-        }) { pick?.let { "${row(it, g, state.plain)}\nwhy: $why" } ?: "nothing is ready" }
+        val pick = g.next()
+        emit(JsonOut.next(g)) { pick?.let { (s, why) -> "${row(s, g, state.plain)}\nwhy: $why" } ?: "nothing is ready" }
         if (pick == null) exit(Exit.NOTHING)
     }
 }
@@ -398,10 +393,22 @@ class TagListCmd : Cmd("list", "List tags with item counts.") {
     override fun run() {
         val g = ws.graph()
         val counts = g.items.groupBy { it.tag ?: "main" }.mapValues { it.value.size }.entries.sortedBy { it.key }
-        emit(buildJsonObject {
-            put("schema", "issuno.tags/1")
-            putJsonArray("tags") { counts.forEach { (t, n) -> add(buildJsonObject { put("tag", t); put("count", n) }) } }
-        }) { counts.joinToString("\n") { "${it.key}\t${it.value}" } }
+        emit(JsonOut.tags(g)) { counts.joinToString("\n") { "${it.key}\t${it.value}" } }
+    }
+}
+
+class McpCmd : Cmd("mcp", "Serve the MCP protocol over stdio until stdin ends (docs/mcp.md). stdout carries only protocol messages.") {
+    private val tier by option("--tier", help = "Tools listed at start (default: mcp.tier, else standard); issuno_discover adds others").choice(*McpConfig.TIERS.toTypedArray())
+    private val readOnly by option("--read-only", help = "Refuse every tool call that would change data").flag()
+    private val transport by option("--transport").choice("stdio", "http").default("stdio")
+
+    override fun run() {
+        if (transport == "http") {
+            throw IssunoException(Exit.PRECONDITION, "TRANSPORT_UNAVAILABLE", "Streamable HTTP is served by `issuno web` at /mcp, which is not built yet (M6)", "use --transport stdio")
+        }
+        // --root, then ISSUNO_ROOT, then the current directory (SPEC 4.7).
+        val start = if (state.root != null) state.startDir() else Platform.env("ISSUNO_ROOT")?.toPath()?.let { if (it.isAbsolute) it else state.cwd / it } ?: state.cwd
+        serveStdio(IssunoMcp(state.fs, start, BuildInfo.VERSION, McpOptions(tier, readOnly)))
     }
 }
 

@@ -5,4 +5,4 @@ dependencyResolutionManagement {
     repositories { mavenCentral() }
 }
 rootProject.name = "issuno"
-include(":issuno-core", ":issuno-cli")
+include(":issuno-core", ":issuno-mcp", ":issuno-cli")
