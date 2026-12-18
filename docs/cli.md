@@ -1,3 +1,10 @@
+---
+title: Issuno CLI contract
+tags:
+  - issuno
+  - reference
+---
+
 # Issuno CLI contract (alpha, M0–M2)
 
 This page is the machine contract for the commands that exist today. It follows SPEC 4.6, 4.18 and 4.19.
@@ -7,7 +14,7 @@ Commands listed in the specification but not here are not implemented yet.
 
 | Flag | Meaning |
 |---|---|
-| `--json` | One JSON document on stdout. Errors use the same channel (see [Errors](#errors)). |
+| `--json` | One JSON document on stdout. Errors use the same channel (see [[#Errors]]). |
 | `--plain` | Linear tab-separated rows, no padding, color or box drawing. |
 | `--quiet`, `-q` | Print nothing on success. The exit code still reports the result. |
 | `--timings` | After the command, print one line to stderr with the wall time of each phase: `scan` (listing item files), `index` (SQLite refresh and reads, or parsing files without an index), `query` (graph and readiness), `render`, `output`, then `other` and `total`. Stdout is unchanged (SPEC 4.20). |
@@ -37,7 +44,7 @@ Environment: `ISSUNO_ACTOR` overrides the actor (otherwise `git config user.name
 | `comment ID TEXT` / `note ID TEXT` | Adds a comment (a `### <time> · <actor>` block) or a timestamped note line. |
 | `dep add ID TARGET [--type T]` | Records that ID waits for TARGET (for blocking types). Refused (exit 3) if it would close a cycle. |
 | `dep rm ID TARGET [--type T]` / `dep tree ID` | Removes a dependency / prints the upstream tree, a text alternative to the graph. |
-| `ready [-n N]` / `next` / `blocked` | See [Readiness](#readiness). Exit 2 when the list is empty. |
+| `ready [-n N]` / `next` / `blocked` | See [[#Readiness]]. Exit 2 when the list is empty. |
 | `validate` | Parse errors, duplicate ids, missing references, cycles, unknown statuses, bad timestamps. Exit 3 on errors. |
 | `search TEXT` | FTS5 search over titles and bodies. Words are matched literally; FTS operators in the input have no effect. |
 | `graph [-f text\|dot\|mermaid]` | Dependency and parent edges. |

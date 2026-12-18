@@ -1,3 +1,10 @@
+---
+title: Issuno specification
+tags:
+  - issuno
+  - spec
+---
+
 # Issuno — specification
 
 > A single tool for tasks, planning and agentic development, assembled from the features of five projects: **CCPM**, **Backlog.md**, **Beads**, **Task Master** and **groma.md**. Implemented in **Kotlin/Native**: a single binary with no JVM, a CLI, a TUI, a built‑in web interface, an MCP server and two‑way synchronization with GitHub Issues.
@@ -345,7 +352,7 @@ Example card from the demo: the **Backlog adapter** component — "Reads and wat
 
 1. **Files are the source of truth.** Everything is stored in readable Markdown/YAML files inside the repository (the approach of Backlog.md, CCPM, groma). They are easy for people to read and review in a PR, and easy for agents to edit.
 2. **The index is derived.** The SQLite index (`.issuno/.cache/index.db`, in `.gitignore`) can be rebuilt from the files at any moment. It exists for speed, search, the graph and `ready`, but stores nothing unique.
-3. **Painless merging.** Hash identifiers (Beads) or a counter with reservation (Backlog.md), as configured; field-level merges and an operation log for conflict resolution (replacing Dolt from Beads). Timestamp precedence and the exact worktree protocol remain open in [D11](docs/m3-decisions.md).
+3. **Painless merging.** Hash identifiers (Beads) or a counter with reservation (Backlog.md), as configured; field-level merges and an operation log for conflict resolution (replacing Dolt from Beads). Timestamp precedence and the exact worktree protocol remain open in [[m3-decisions|D11]].
 4. **One binary.** Kotlin/Native: `issuno` contains the CLI, the TUI, a web server with embedded static assets, an MCP server and synchronization. No JVM, Node, Python, Bun or Go required.
 5. **Agents and people are equal.** Every UI action is available in the CLI with `--json`/`--plain` and in MCP. Every CLI action is visible in the UI in real time.
 6. **AI is optional.** Everything works without keys: the agent (Claude Code, Codex, etc.) does the thinking itself, while Issuno stores and validates. With keys, built-in AI commands in the style of Task Master are enabled.
@@ -514,9 +521,9 @@ Format rules:
 
 - **Reading**: on startup the files are scanned and the SQLite index is updated incrementally by mtime and content hash. `--watch` and the web server watch the file system.
 - **Writing**: every change (1) rewrites the file atomically (write to a temporary file and rename), (2) updates `field_updated_at`, (3) appends a line to `oplog/<client-id>.jsonl`: `{ts, client, op, id, field, from, to}`, (4) with `auto_commit`, makes a git commit with the message `issuno: <op> <id> <title>`.
-- **Merging (M3)**: register `issuno merge-driver` for `.issuno/**/*.md`. Preserve non-overlapping changes and report unresolved conflicts without dropping either side. Same-field precedence, dependency and criteria conflicts, list deletions and the conflict representation are open: see [D11, B1–B4](docs/m3-decisions.md#b-merge-driver). The proposal and its acceptance cases are in section 4.26.1.
+- **Merging (M3)**: register `issuno merge-driver` for `.issuno/**/*.md`. Preserve non-overlapping changes and report unresolved conflicts without dropping either side. Same-field precedence, dependency and criteria conflicts, list deletions and the conflict representation are open: see [[m3-decisions#B. Merge driver|D11, B1–B4]]. The proposal and its acceptance cases are in section 4.26.1.
 - **Across branches** (Backlog.md): `issuno` reads tasks from active branches (`git ls-tree`, without checkout), shows where a task was last changed, and takes those ids into account when issuing new ones.
-- **Worktree (M3)**: indexed task content for one checkout/ref must not overwrite another checkout/ref's content. Shared index placement, claim scope and independent-clone behavior remain open in [D11, A1–A4](docs/m3-decisions.md#a-claim-scope). A shared remote URL alone does not establish an exclusive claim.
+- **Worktree (M3)**: indexed task content for one checkout/ref must not overwrite another checkout/ref's content. Shared index placement, claim scope and independent-clone behavior remain open in [[m3-decisions#A. Claim scope|D11, A1–A4]]. A shared remote URL alone does not establish an exclusive claim.
 - **Locks**: local task mutations must protect counter ID allocation against concurrent writers in one checkout. The scope of cross-worktree reservations and the lease store are separate M3 decisions (D11 A2, A4 and D); do not promise exclusivity across checkouts before the claim protocol is verified.
 - **Backup and export**: `issuno export --format jsonl|json|md|csv`, `issuno backup` to an archive.
 - **Compaction** (Beads): `issuno compact --older-than 90d` moves closed tasks to `archive/` and writes a short summary to `memory/`; the summary is visible to agents in `prime`.
@@ -592,7 +599,7 @@ Implemented with a Ktor client against the GitHub REST API (no dependency on `gh
 **Algorithm:**
 
 1. `pull`: reads changes since `since` (ETag and `updated_at`); for each issue it computes a hash of the synchronized state and compares it with `github.synced`.
-2. Only the remote side changed → applies it to the file. Only the local side → pushes. Both changed → compare each intended field with the last synchronized snapshot and preserve unowned remote content. The `ask|local|remote|newest` policy and default for unattended runs are pending [D11, C1–C5](docs/m3-decisions.md#c-headless-non-interactive-sync); never apply an unresolved field as if it were agreed. See section 4.26.2 for the proposed default and the implementation-independent acceptance checks.
+2. Only the remote side changed → applies it to the file. Only the local side → pushes. Both changed → compare each intended field with the last synchronized snapshot and preserve unowned remote content. The `ask|local|remote|newest` policy and default for unattended runs are pending [[m3-decisions#C. Headless (non-interactive) sync|D11, C1–C5]]; never apply an unresolved field as if it were agreed. See section 4.26.2 for the proposed default and the implementation-independent acceptance checks.
 3. `push`: creates missing issues (parents first), links sub-issues, updates fields, writes the progress comment.
 4. Records the new `synced` hash and time.
 
@@ -1076,7 +1083,7 @@ Use the inventory as inspiration, not as a promise to clone every upstream featu
 
 #### 4.26.1 Recoverable local state (M1–M3)
 
-Markdown remains authoritative. The M3 design below is the **draft proposal**, not an implementation contract, until the owner resolves [D11](docs/m3-decisions.md). In particular the bullets do not settle the claim scope, lease location or format, clock/conflict policy, or journal placement. The backup and restore requirements are independent of those choices.
+Markdown remains authoritative. The M3 design below is the **draft proposal**, not an implementation contract, until the owner resolves [[m3-decisions|D11]]. In particular the bullets do not settle the claim scope, lease location or format, clock/conflict policy, or journal placement. The backup and restore requirements are independent of those choices.
 
 - Markdown is authoritative for task content. A worktree's index view is keyed by repository identity plus checkout/ref; the shared claim registry is scoped to the repository and task ID. Within the same local Git common directory, two linked worktrees with different versions of one task must not overwrite each other's indexed content or acquire two exclusive leases. Cross-host exclusivity is outside alpha and requires one shared authority that grants claims and fences updates. Sync and a shared remote URL are not that authority.
 - Journal mutations with an operation ID and expected predecessor revision. Use same-directory atomic replacement for a task file, then record commit of the operation and update the index. On restart, roll forward or mark conflict using recorded hashes; never acknowledge an incomplete write twice. Index rebuild is safe and must not rewrite task content, recreate a released lease or erase unresolved conflicts.
