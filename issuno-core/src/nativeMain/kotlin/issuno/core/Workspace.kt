@@ -268,6 +268,13 @@ class Workspace(
             }
             listEdit("labels", addLabels, rmLabels)
             listEdit("assignees", addAssignees, rmAssignees)
+            if (section == null && (setText != null || appendText != null)) {
+                invalid(
+                    "SECTION_MISSING",
+                    "--set and --append need --section",
+                    "pass --section NAME",
+                )
+            }
             if (section != null) {
                 if (!Regex("^[a-z0-9][a-z0-9-]*$").matches(section)) invalid("SECTION_INVALID", "section name '$section' must be lowercase letters, digits and dashes")
                 val before = doc.section(section)
