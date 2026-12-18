@@ -1,0 +1,98 @@
+---
+title: Modules
+tags:
+  - issuno
+  - module
+---
+
+# Modules
+
+The Gradle build ([settings.gradle.kts](../settings.gradle.kts)) has two Kotlin Multiplatform
+modules, both for the targets `macosArm64`, `linuxX64`, `linuxArm64` and `mingwX64`. The
+specification plans more modules ([[SPEC#4.14 Architecture on Kotlin/Native]]); the split into two
+is decision D4 in [[decisions-pending]]. How the parts work together is in [[Architecture]].
+
+## issuno-core
+
+Path: [issuno-core/](../issuno-core). The model, file format, store, index, graph and use cases.
+
+Depends on okio and kotlinx-serialization-json (both exported as `api`), kaml, and SQLite through
+a cinterop binding. Versions are in [gradle/libs.versions.toml](../gradle/libs.versions.toml).
+
+The source sets form a hierarchy: `common` → `native` → `posix` → `apple` and `linux`, with
+`mingw` beside `posix`.
+
+### commonMain
+
+Pure Kotlin with no platform calls, under
+[issuno-core/src/commonMain/kotlin/issuno/core/](../issuno-core/src/commonMain/kotlin/issuno/core).
+
+| File | Contents |
+|---|---|
+| `Model.kt` | `Category`, `StatusDef`, `IdMode`, `Config`, `DepType`, `Dep`, `Summary`, `AcItem`, the item types, the priorities `P0`–`P4` and the default ordering (priority, created, id) |
+| `Errors.kt` | `Exit` (exit codes) and `IssunoException` with the helpers `invalid`, `notFound`, `conflict`, `precondition` |
+| `Ids.kt` | Hash ids (3–8 base36 characters, growing with the project), counter ids, subtask ids `<parent>.<n>`, portable file names `<id> - <Title>.md` |
+| `Yaml.kt` | `YValue` tree, `YamlReader` (kaml) and `YamlWriter` (own deterministic emitter) |
+| `ItemFormat.kt` | `ItemDoc` (frontmatter fields plus body parts) and `ItemFormat.parse` / `write` |
+| `ConfigFormat.kt` | Reads, validates and writes `.issuno/config.yml` |
+| `Graph.kt` | `Graph`, `Readiness`, `Reason`, `Issue`: readiness, cycles, duplicates, validation |
+| `JsonOut.kt` | Builders for the `issuno.<kind>/<version>` JSON documents and the compact printer |
+| `Timings.kt` | Per-phase wall time for `--timings` |
+
+### nativeMain
+
+Shared by all four targets, under
+[issuno-core/src/nativeMain/kotlin/issuno/core/](../issuno-core/src/nativeMain/kotlin/issuno/core).
+
+| File | Contents |
+|---|---|
+| `Workspace.kt` | `Workspace`, the application API: `graph`, `resolve`, `search`, `create`, `edit`, `move`, `close`, `reopen`, `acAdd`, `acSet`, `note`, `comment`, `depAdd`, `depRm`, `init`, plus atomic writes and the lock |
+| `Index.kt` | `Index`: opening and rebuilding the SQLite index, incremental `sync`, FTS5 `search` |
+| `Sqlite.kt` | `Sqlite`, a minimal wrapper over the bundled SQLite C API |
+| `ItemFiles.kt` | `ItemFile` and the `expect` declaration of the directory listing, with the okio fallback |
+| `Platform.kt` | Environment, clock (`ISSUNO_NOW`), actor (`ISSUNO_ACTOR`), and the `expect` declarations for command output, lock creation and atomic replace |
+
+### Platform source sets
+
+| Source set | Files | Contents |
+|---|---|---|
+| `posixMain` | `Exclusive.posix.kt`, `ItemFiles.posix.kt`, `Process.posix.kt` | Lock creation with `fopen(…, "wx")`, directory listing with `readdir` and `lstat`, running a shell command |
+| `appleMain`, `linuxMain` | `ItemFiles.apple.kt`, `ItemFiles.linux.kt` | The modification time field of `stat`, which differs per platform |
+| `mingwMain` | `Exclusive.mingw.kt`, `ItemFiles.mingw.kt`, `Process.mingw.kt` | Lock creation with `CreateFileW(CREATE_NEW)`, replace with `MoveFileExW` and retries on sharing violations, listing through okio |
+
+### SQLite binding
+
+[issuno-core/src/nativeInterop/cinterop/](../issuno-core/src/nativeInterop/cinterop) holds
+`sqlite3.def` and the narrow header `issuno_sqlite.h`. The amalgamation itself is not in the
+repository; the `fetchSqlite` Gradle task downloads and verifies it ([[Build#SQLite]]).
+
+### Tests
+
+[issuno-core/src/nativeTest/](../issuno-core/src/nativeTest/kotlin/issuno/core): `FormatTest`,
+`GraphTest`, `IdsTest`, `JsonOutTest`, `WorkspaceTest`. Golden item files are in
+[issuno-core/src/commonTest/testdata/golden/](../issuno-core/src/commonTest/testdata/golden); the
+test task passes their location in `ISSUNO_TESTDATA`.
+
+## issuno-cli
+
+Path: [issuno-cli/](../issuno-cli). The `issuno` executable. Depends on `issuno-core` and Clikt.
+
+| File | Contents |
+|---|---|
+| [Main.kt](../issuno-cli/src/nativeMain/kotlin/issuno/cli/Main.kt) | `main`, `runCli` (parsing, error mapping, exit codes), `State` (output mode and the lazily opened workspace), the root command with global flags, `hoistGlobalFlags` |
+| [Commands.kt](../issuno-cli/src/nativeMain/kotlin/issuno/cli/Commands.kt) | One Clikt command class per subcommand and the human-readable rendering |
+| [CliTest.kt](../issuno-cli/src/nativeTest/kotlin/issuno/cli/CliTest.kt) | End-to-end tests that run the CLI in process and assert exit codes, JSON schemas and output |
+
+The entry point is `issuno.cli.main`. The build generates `BuildInfo.kt` with the version from
+`issuno.version` in [gradle.properties](../gradle.properties); `--version` prints it with the
+platform and the bundled SQLite version.
+
+## Scripts and CI definition
+
+| Path | Purpose |
+|---|---|
+| [scripts/e2e-smoke.sh](../scripts/e2e-smoke.sh) | Runs the init → new → edit → dep → ready → close slice against a built binary and checks exit codes |
+| [scripts/e2e-concurrency.sh](../scripts/e2e-concurrency.sh) | Runs parallel writers and readers against a built binary and checks ids, files, edits and exit codes |
+| [scripts/bench-gen.sh](../scripts/bench-gen.sh) | Writes a deterministic synthetic project with N items |
+| [scripts/bench.sh](../scripts/bench.sh) | Measures warm queries, cold reindex and peak memory on such projects; needs hyperfine and jq |
+| [scripts/gen-ci.sh](../scripts/gen-ci.sh) | Generates `.github/workflows/ci.yml` from [ci/ci.cue](../ci/ci.cue); `--check` fails on drift |

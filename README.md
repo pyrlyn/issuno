@@ -40,3 +40,5 @@ needs no JVM and no system SQLite.
 CI is generated from [ci/ci.cue](ci/ci.cue); run `sh scripts/gen-ci.sh` after editing it.
 
 Open implementation decisions waiting for review are listed in [docs/decisions-pending.md](docs/decisions-pending.md).
+
+The documentation is an Obsidian vault that starts at [docs/Home.md](docs/Home.md).
