@@ -37,6 +37,9 @@ sh scripts/e2e-smoke.sh issuno-cli/build/bin/macosArm64/releaseExecutable/issuno
 The binary is `issuno-cli/build/bin/<target>/releaseExecutable/issuno.kexe` (`issuno.exe` on Windows). It
 needs no JVM and no system SQLite.
 
-CI is generated from [ci/ci.cue](ci/ci.cue); run `sh scripts/gen-ci.sh` after editing it.
+CI is generated from [ci/ci.cue](ci/ci.cue); run `sh scripts/gen-ci.sh` after editing it. It checks the
+generated files first, then builds and tests on Linux, then on macOS and Windows. It starts once per pull
+request, when it is opened, reopened or marked ready for review; drafts and later pushes start nothing. Comment
+`/ci` or `run ci` on the pull request to run it for the last commit.
 
 Open implementation decisions waiting for review are listed in [docs/decisions-pending.md](docs/decisions-pending.md).
