@@ -117,7 +117,8 @@ stderr gets `error: <message>` and an optional `hint: <next step>`, and stdout s
 ## On-disk format notes
 
 - `.issuno/items/<id> - <Title>.md`. The id in the frontmatter is the identity; the file name is cosmetic and
-  is renamed when the title changes.
+  is renamed when the title changes. The old file is renamed to the new name before its content is
+  replaced, so a change only in letter case keeps the file on case-insensitive file systems (macOS, Windows).
 - Frontmatter keys use a fixed order. Set-like lists are sorted. Unknown keys and sections are kept.
   Re-saving an unchanged item produces no diff.
 - Every write is a temporary file plus rename. `.issuno/.cache/index.db` (SQLite with FTS5) is derived and
