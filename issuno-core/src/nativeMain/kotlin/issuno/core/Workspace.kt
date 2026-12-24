@@ -419,8 +419,12 @@ class Workspace(
         // Never trust our own output blindly: it must read back to the same document.
         val back = ItemFormat.write(ItemFormat.parse(text))
         check(back == text) { "internal error: item does not round-trip" }
-        atomicWrite(dir / newPath, text)
-        if (oldPath != null && oldPath != newPath) fs.delete(dir / oldPath, mustExist = false)
+        val target = dir / newPath
+        // Rename first, then replace the content. Writing the new name and deleting the old one would
+        // delete the only copy when the names differ only in case (a title edit from "fix" to "Fix"):
+        // on case-insensitive file systems (macOS, Windows) both names are the same file.
+        if (oldPath != null && oldPath != newPath) atomicReplace(fs, dir / oldPath, target)
+        atomicWrite(target, text)
     }
 
     /** Write to a temporary file in the same directory, then rename over the target (SPEC 4.5, 4.15). */
