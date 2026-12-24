@@ -43,3 +43,5 @@ request, when it is opened, reopened or marked ready for review; drafts and late
 `/ci` or `run ci` on the pull request to run it for the last commit.
 
 Open implementation decisions waiting for review are listed in [docs/decisions-pending.md](docs/decisions-pending.md).
+
+The documentation is an Obsidian vault that starts at [docs/Home.md](docs/Home.md).
