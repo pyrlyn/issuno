@@ -1,6 +1,13 @@
+---
+title: Requirements matrix
+tags:
+  - issuno
+  - reference
+---
+
 # Requirements matrix
 
-One row per requirement group of [SPEC.md](../SPEC.md): phase, interface, accepting test, status.
+One row per requirement group of [[SPEC|SPEC.md]]: phase, interface, accepting test, status.
 Every PR keeps this table current. A row counts as **done** only when its accepting test runs green
 on the commit named in the PR. **Partial** means part of the row works; the gap is named. **Planned**
 means not started. **Blocked** names the blocker. Skipped checks are never counted as green.
