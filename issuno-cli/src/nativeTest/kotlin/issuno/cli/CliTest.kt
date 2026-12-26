@@ -224,4 +224,35 @@ class CliTest {
     fun globalFlagsMayFollowTheSubcommand() {
         assertEquals(listOf("--json", "--root", "x", "list", "--", "--json"), hoistGlobalFlags(listOf("list", "--json", "--root", "x", "--", "--json")))
     }
+
+    @Test
+    fun negativeReadyLimitIsAnInvalidArgument() {
+        cli("init")
+        cli("new", "A")
+        val r = cli("ready", "-n", "-1", "--json")
+        assertEquals(3, r.code)
+        assertEquals("LIMIT_INVALID", r.json["error"]!!.jsonObject["code"]!!.jsonPrimitive.content)
+        assertEquals(0, cli("ready", "-n", "1").code)
+    }
+
+    @Test
+    fun setOrAppendWithoutSectionIsRejected() {
+        cli("init")
+        val a = id(cli("new", "A", "--json"))
+        assertEquals(3, cli("edit", a, "--set", "x").code)
+        assertEquals(3, cli("edit", a, "--append", "x").code)
+    }
+
+    @Test
+    fun sectionTextKeepsInlineMarkersAndRefusesMarkerLines() {
+        cli("init")
+        val a = id(cli("new", "A", "--json"))
+        val text = "hello <!-- /issuno:description --> world"
+        assertEquals(0, cli("edit", a, "--section", "description", "--set", text).code)
+        val item = cli("show", a, "--json").json["item"]!!.jsonObject
+        val shown = item["sections"]!!.jsonObject["description"]!!.jsonPrimitive.content
+        assertEquals("hello <!-- /issuno:description --> world", shown)
+        val marker = cli("edit", a, "--section", "notes", "--set", "x\n<!-- /issuno:notes -->\ny")
+        assertEquals(3, marker.code)
+    }
 }

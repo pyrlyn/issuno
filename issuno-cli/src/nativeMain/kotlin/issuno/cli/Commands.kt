@@ -18,6 +18,7 @@ import issuno.core.DepType
 import issuno.core.Exit
 import issuno.core.Graph
 import issuno.core.IdMode
+import issuno.core.IssunoException
 import issuno.core.ITEM_TYPES
 import issuno.core.JsonOut
 import issuno.core.NewItem
@@ -320,6 +321,15 @@ class ReadyCmd : Cmd("ready", "Items that can be started now (exit 2 when there 
     private val limit by option("--limit", "-n").int()
     override fun run() {
         val g = ws.graph()
+        limit?.let {
+            if (it < 0) {
+                throw IssunoException(
+                    Exit.INVALID,
+                    "LIMIT_INVALID",
+                    "--limit must not be negative, got $it",
+                )
+            }
+        }
         val items = g.ready().let { l -> limit?.let { l.take(it) } ?: l }
         emit(JsonOut.list("issuno.ready/1", items, g)) { if (items.isEmpty()) "nothing is ready" else items.joinToString("\n") { row(it, g, state.plain) } }
         if (items.isEmpty()) exit(Exit.NOTHING)

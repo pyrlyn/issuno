@@ -105,6 +105,19 @@ class WorkspaceTest {
     }
 
     @Test
+    fun titleChangeOnlyInCaseKeepsTheFile() {
+        // On case-insensitive file systems (macOS, Windows) the old and new names are the same file.
+        val w = ws()
+        val a = w.create(NewItem("fix the parser")).summary
+        val c = w.edit(a.id, title = "Fix the parser")
+        assertEquals("items/${a.id} - Fix the parser.md", c.summary.path)
+        assertTrue(fs.exists(w.dir / c.summary.path))
+        val names = fs.list(w.dir / "items").map { it.name }.filter { it.endsWith(".md") }
+        assertEquals(listOf("${a.id} - Fix the parser.md"), names)
+        assertEquals("Fix the parser", w.graph().one(a.id)!!.title)
+    }
+
+    @Test
     fun indexPicksUpExternalEditsAndSurvivesCorruption() {
         val w = ws()
         val a = w.create(NewItem("Original")).summary

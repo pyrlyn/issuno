@@ -94,4 +94,57 @@ class FormatTest {
         val bad = ConfigFormat.write(c).replace("category: done", "category: finished")
         assertEquals("CONFIG_INVALID", assertFailsWith<IssunoException> { ConfigFormat.parse(bad) }.code)
     }
+
+    @Test
+    fun inlineClosingMarkerInsideSectionTextIsKept() {
+        val doc = ItemDoc(emptyMap(), emptyList())
+        doc.setSection("description", "hello <!-- /issuno:description --> world")
+        val text = ItemFormat.write(doc)
+        val back = ItemFormat.parse(text)
+        assertEquals("hello <!-- /issuno:description --> world", back.section("description"))
+        back.setSection("description", back.section("description") + "\nmore")
+        val again = ItemFormat.parse(ItemFormat.write(back))
+        assertEquals("hello <!-- /issuno:description --> world\nmore", again.section("description"))
+        assertEquals(
+            ItemFormat.write(back),
+            ItemFormat.write(again),
+            "a later edit must not move text out of the section",
+        )
+    }
+
+    @Test
+    fun sectionTextWithAClosingMarkerLineIsRejected() {
+        val doc = ItemDoc(emptyMap(), emptyList())
+        val e = assertFailsWith<IssunoException> {
+            doc.setSection("notes", "a\n<!-- /issuno:notes -->\nb")
+        }
+        assertEquals("SECTION_MARKER", e.code)
+        doc.setSection("notes", "a\n  <!-- /issuno:notes -->\nb")
+        val notes = ItemFormat.parse(ItemFormat.write(doc)).section("notes")
+        assertEquals("a\n  <!-- /issuno:notes -->\nb", notes, "an indented marker is text")
+    }
+
+    @Test
+    fun deeplyNestedFlowYamlIsRejectedInsteadOfCrashing() {
+        fun nested(n: Int): String =
+            "---\nid: is-1\ntitle: T\nx: " + "{a: ".repeat(n) + "1" + "}".repeat(n) + "\n---\n"
+        val over = assertFailsWith<IssunoException> { ItemFormat.parse(nested(101)) }
+        assertEquals("YAML_TOO_DEEP", over.code)
+        val deep = assertFailsWith<IssunoException> { ItemFormat.parse(nested(20000)) }
+        assertEquals("YAML_TOO_DEEP", deep.code)
+        val seq = assertFailsWith<IssunoException> {
+            ItemFormat.parse("---\nx: " + "[".repeat(20000) + "\n---\n")
+        }
+        assertEquals("YAML_TOO_DEEP", seq.code)
+        ItemFormat.parse(nested(100))
+        val brackets = "[".repeat(300)
+        val literal = "---\nid: is-1\nx-a: \"$brackets\"\nx-b: |\n  $brackets\n\n  $brackets\n" +
+            "x-c:\n  - |\n    $brackets\n# $brackets\n---\n"
+        val parsed = ItemFormat.parse(literal).str("id")
+        assertEquals(
+            "is-1",
+            parsed,
+            "brackets in quoted text, block scalars and comments do not count",
+        )
+    }
 }

@@ -64,6 +64,18 @@ class ItemDoc(fields: Map<String, YValue>, parts: List<Part>) {
 
     /** Replaces (or adds, in canonical position) a section; [text] is stored between single newlines. */
     fun setSection(name: String, text: String?) {
+        // A line that is the closing marker would end the section early on the next read and hide
+        // the rest of its text, so refuse it instead of writing a section that cannot be read back.
+        val closeMarker = "<!-- /issuno:$name -->"
+        val markerLine = text != null && text.lines().any { it.trimEnd(' ', '\t') == closeMarker }
+        if (markerLine) {
+            invalid(
+                "SECTION_MARKER",
+                "section '$name' text contains the line '<!-- /issuno:$name -->', " +
+                    "which would end the section",
+                "remove or change that line",
+            )
+        }
         val idx = parts.indexOfFirst { it is Part.Section && it.name == name }
         if (text == null) {
             if (idx >= 0) {
@@ -189,17 +201,42 @@ object ItemFormat {
         val parts = mutableListOf<Part>()
         var pos = 0
         while (pos < body.length) {
-            val m = open.find(body, pos) ?: break
+            val m = findMarkerLine(open, body, pos) ?: break
             val name = m.groupValues[1]
-            val close = "<!-- /issuno:$name -->"
-            val closeAt = body.indexOf(close, m.range.last + 1)
+            val closeAt = findCloseLine(body, name, m.range.last + 1)
             if (closeAt < 0) break
             if (m.range.first > pos) parts += Part.Raw(body.substring(pos, m.range.first))
             parts += Part.Section(name, body.substring(m.range.last + 1, closeAt))
-            pos = closeAt + close.length
+            pos = closeAt + "<!-- /issuno:$name -->".length
         }
         if (pos < body.length) parts += Part.Raw(body.substring(pos))
         return parts
+    }
+
+    /**
+     * Section markers are whole lines: the writer puts each marker on its own line, so a marker
+     * that appears inside a line of section text is text, not a boundary.
+     */
+    private fun wholeLine(body: String, start: Int, end: Int): Boolean {
+        if (start > 0 && body[start - 1] != '\n') return false
+        var j = end
+        while (j < body.length && (body[j] == ' ' || body[j] == '\t')) j++
+        return j == body.length || body[j] == '\n'
+    }
+
+    private fun findMarkerLine(re: Regex, body: String, from: Int): MatchResult? {
+        var m = re.find(body, from)
+        while (m != null && !wholeLine(body, m.range.first, m.range.last + 1)) {
+            m = re.find(body, m.range.first + 1)
+        }
+        return m
+    }
+
+    private fun findCloseLine(body: String, name: String, from: Int): Int {
+        val close = "<!-- /issuno:$name -->"
+        var at = body.indexOf(close, from)
+        while (at >= 0 && !wholeLine(body, at, at + close.length)) at = body.indexOf(close, at + 1)
+        return at
     }
 
     fun write(doc: ItemDoc): String {
