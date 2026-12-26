@@ -32,7 +32,7 @@ Pure Kotlin with no platform calls, under
 | `Model.kt` | `Category`, `StatusDef`, `IdMode`, `Config`, `DepType`, `Dep`, `Summary`, `AcItem`, the item types, the priorities `P0`–`P4` and the default ordering (priority, created, id) |
 | `Errors.kt` | `Exit` (exit codes) and `IssunoException` with the helpers `invalid`, `notFound`, `conflict`, `precondition` |
 | `Ids.kt` | Hash ids (3–8 base36 characters, growing with the project), counter ids, subtask ids `<parent>.<n>`, portable file names `<id> - <Title>.md` |
-| `Yaml.kt` | `YValue` tree, `YamlReader` (kaml) and `YamlWriter` (own deterministic emitter) |
+| `Yaml.kt` | `YValue` tree, `YamlReader` (kaml, with a limit on flow nesting) and `YamlWriter` (own deterministic emitter) |
 | `ItemFormat.kt` | `ItemDoc` (frontmatter fields plus body parts) and `ItemFormat.parse` / `write` |
 | `ConfigFormat.kt` | Reads, validates and writes `.issuno/config.yml` |
 | `Graph.kt` | `Graph`, `Readiness`, `Reason`, `Issue`: readiness, cycles, duplicates, validation |
@@ -95,4 +95,4 @@ platform and the bundled SQLite version.
 | [scripts/e2e-concurrency.sh](../scripts/e2e-concurrency.sh) | Runs parallel writers and readers against a built binary and checks ids, files, edits and exit codes |
 | [scripts/bench-gen.sh](../scripts/bench-gen.sh) | Writes a deterministic synthetic project with N items |
 | [scripts/bench.sh](../scripts/bench.sh) | Measures warm queries, cold reindex and peak memory on such projects; needs hyperfine and jq |
-| [scripts/gen-ci.sh](../scripts/gen-ci.sh) | Generates `.github/workflows/ci.yml` from [ci/ci.cue](../ci/ci.cue); `--check` fails on drift |
+| [scripts/gen-ci.sh](../scripts/gen-ci.sh) | Generates `ci.yml` and `ci-command.yml` in `.github/workflows/` from [ci/ci.cue](../ci/ci.cue); `--check` fails on drift |

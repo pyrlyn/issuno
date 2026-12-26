@@ -53,13 +53,15 @@ the current directory, or from `--root`.
 ```
 
 An item file is YAML frontmatter followed by a body. The body holds named sections between
-`<!-- issuno:name -->` and `<!-- /issuno:name -->` markers. The parser keeps every frontmatter
-key, known or not, and every byte of the body, including text outside the sections. The writer
-emits known keys in a fixed order, then unknown keys sorted, then the timestamps (`created`,
+`<!-- issuno:name -->` and `<!-- /issuno:name -->` markers, each on a line of its own; a marker
+inside a line is text, and section text that contains its own closing marker line is refused. The
+parser keeps every frontmatter key, known or not, and every byte of the body, including text
+outside the sections. The writer emits known keys in a fixed order, then unknown keys sorted, then the timestamps (`created`,
 `updated`, `field_updated_at`), and sorts set-like lists such as `labels` and `assignees`. Saving
 an unchanged item therefore produces no diff. Files larger than 1 MiB are rejected.
 
-YAML is read with kaml (aliases forbidden) and written by the project's own emitter in
+YAML is read with kaml (aliases forbidden, flow nesting limited so that it cannot overflow the
+parser's stack) and written by the project's own emitter in
 [Yaml.kt](../issuno-core/src/commonMain/kotlin/issuno/core/Yaml.kt), which gives byte-stable
 output (D2 in [[decisions-pending]]).
 
@@ -96,8 +98,9 @@ Every mutation (`new`, `edit`, `move`, `close`, `reopen`, `ac`, `comment`, `note
 3. If nothing changed, return the item with the note `no change` and write nothing.
 4. Otherwise set `updated` and the changed keys in `field_updated_at`, serialize, and check that
    the text parses back to the same text.
-5. Write a temporary file in the same directory and rename it over the target. If the title
-   changed, the file name changes too and the old file is deleted.
+5. If the title changed, rename the old file to its new name first, so a change only in letter
+   case keeps the file on case-insensitive file systems. Then write a temporary file in the same
+   directory and rename it over the target.
 
 The lock is held from the graph snapshot through the write, so two local processes cannot issue
 the same hash, counter or subtask id.

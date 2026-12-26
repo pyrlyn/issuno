@@ -9,16 +9,11 @@ tags:
 
 ## Toolchain
 
-| Tool | Version | Source |
-|---|---|---|
-| JDK (build time only) | Temurin 21 | [mise.toml](../mise.toml) |
-| CUE (CI generation) | 0.18.0 | [mise.toml](../mise.toml) |
-| Kotlin Multiplatform | 2.5.0 | [gradle/libs.versions.toml](../gradle/libs.versions.toml) |
-| Clikt | 5.2.1 | same |
-| okio | 3.18.2 | same |
-| kotlinx-serialization-json | 1.13.0 | same |
-| kaml | 0.83.0 | same |
-| SQLite amalgamation | 3.55.0 | [issuno-core/build.gradle.kts](../issuno-core/build.gradle.kts) |
+| Tool | Version pinned in |
+|---|---|
+| JDK (build time only), CUE (CI generation) | [mise.toml](../mise.toml) |
+| Kotlin Multiplatform, Clikt, okio, kotlinx-serialization-json, kaml | [gradle/libs.versions.toml](../gradle/libs.versions.toml) |
+| SQLite amalgamation | [issuno-core/build.gradle.kts](../issuno-core/build.gradle.kts) |
 
 `mise install` installs the JDK and CUE. Gradle runs through the wrapper (`./gradlew`). The first
 build downloads the Kotlin/Native toolchain and the SQLite amalgamation.
@@ -79,23 +74,30 @@ Linux and Windows archives are added to the verification metadata by hand.
 
 ## CI
 
-The workflow [.github/workflows/ci.yml](../.github/workflows/ci.yml) is generated from
+The workflows [ci.yml](../.github/workflows/ci.yml) and
+[ci-command.yml](../.github/workflows/ci-command.yml) are generated from
 [ci/ci.cue](../ci/ci.cue). Do not edit the YAML by hand:
 
 ```sh
 sh scripts/gen-ci.sh           # regenerate
-sh scripts/gen-ci.sh --check   # fail when the committed file differs
+sh scripts/gen-ci.sh --check   # fail when a committed file differs
 ```
 
-It runs on pull requests, on pushes to `main` and on manual dispatch, with three jobs:
+CI runs on pushes to `main` and once per pull request, when it is opened, reopened or marked ready
+for review. Drafts and later pushes start nothing. To run it again for the last commit, someone
+with write access comments `/ci` or `run ci` on the pull request.
 
-| Job | Runner | What it does |
+The jobs run in this order; each one needs the one before it, so a failure stops the rest:
+
+| Job | Runs on | What it does |
 |---|---|---|
-| `generated` | `ubuntu-latest` | `sh scripts/gen-ci.sh --check` |
-| `build` | `macos-latest` (macosArm64), `ubuntu-latest` (linuxX64 and linuxArm64), `windows-latest` (mingwX64) | Runs the tests of both modules, links the release binary, runs the smoke and concurrency scripts, reports the binary size and uploads the binary |
-| `run-linux-arm64` | `ubuntu-24.04-arm` | Downloads the linuxArm64 test binaries and release binary built on x64 and runs the tests and both scripts |
+| `generated` | Linux | `sh scripts/gen-ci.sh --check` |
+| `build-linux` | Linux x64 (linuxX64 and linuxArm64) | Runs the tests of both modules, links the release binary, runs the smoke and concurrency scripts, reports the binary size and uploads the binary |
+| `run-linux-arm64` | Linux arm64 | Downloads the linuxArm64 test binaries and release binary built on x64 and runs the tests and both scripts |
+| `build-desktop` | macOS (macosArm64) and Windows (mingwX64) | The same steps as `build-linux` |
+| `manual-result` | Linux | After a run started by a comment, copies the result to the commit |
 
-For `linuxArm64` the `build` job only links the test binaries, because the x64 runner cannot run
+For `linuxArm64`, `build-linux` only links the test binaries, because the x64 runner cannot run
 them; `run-linux-arm64` runs them on an arm64 runner.
 
 There is no separate lint or format task in the build.
