@@ -38,8 +38,20 @@ object YamlReader {
         configuration = YamlConfiguration(anchorsAndAliases = AnchorsAndAliases.Forbidden),
     )
 
+    /** Deepest flow nesting accepted; real frontmatter and config stay far below it. */
+    const val MAX_FLOW_DEPTH = 100
+
     fun parseMap(text: String): YMap {
         if (text.isBlank()) return YMap(emptyMap())
+        // Deeply nested flow collections overflow the stack inside the YAML parser, which kills the
+        // process instead of raising an error (SPEC 4.22 asks for a YAML depth limit). Check first.
+        val depth = YamlDepth.flowDepth(text)
+        if (depth > MAX_FLOW_DEPTH) {
+            invalid(
+                "YAML_TOO_DEEP",
+                "YAML nesting is $depth levels deep; the limit is $MAX_FLOW_DEPTH",
+            )
+        }
         val node = try {
             yaml.parseToYamlNode(text)
         } catch (e: YamlException) {
@@ -153,5 +165,87 @@ object YamlWriter {
             else -> append(c)
         }
         append('"')
+    }
+}
+
+/**
+ * Nesting depth of flow collections in YAML text, counted without recursion.
+ * Quoted scalars, comments and block scalar bodies are skipped so brackets in text do not count.
+ */
+internal object YamlDepth {
+    fun flowDepth(text: String): Int {
+        var depth = 0
+        var max = 0
+        var i = 0
+        var lineStart = true
+        var prev = '\n' // last significant char before the current one; '\n' at line start
+        var blockIndent = -1 // parent indentation of an open block scalar, -1 when none
+        var spaced = true // whitespace (or line start) right before the current char
+        var indent = 0
+        while (i < text.length) {
+            val c = text[i]
+            if (c == '\n') {
+                i++; lineStart = true; indent = 0; prev = '\n'; spaced = true
+                continue
+            }
+            if (lineStart) {
+                // Blank lines belong to an open block scalar body.
+                if (c == '\r' && blockIndent >= 0) { i++; continue }
+                if (c == ' ') { indent++; i++; continue }
+                if (blockIndent >= 0) {
+                    if (indent > blockIndent) {
+                        while (i < text.length && text[i] != '\n') i++
+                        continue
+                    }
+                    blockIndent = -1
+                }
+                lineStart = false
+            }
+            when {
+                c == '#' && (prev == '\n' || spaced) -> {
+                    while (i < text.length && text[i] != '\n') i++
+                    continue
+                }
+                c == '\'' -> {
+                    i++
+                    while (i < text.length) {
+                        if (text[i] == '\'') {
+                            if (i + 1 < text.length && text[i + 1] == '\'') { i += 2; continue }
+                            break
+                        }
+                        i++
+                    }
+                    prev = '\''
+                }
+                c == '"' -> {
+                    i++
+                    while (i < text.length) {
+                        if (text[i] == '\\') { i += 2; continue }
+                        if (text[i] == '"') break
+                        i++
+                    }
+                    prev = '"'
+                }
+                (c == '|' || c == '>') && (prev == ':' || prev == '-' || prev == '\n') -> {
+                    // Block scalar header: |, >, |-, |2, >+ ... then optional spaces and a comment.
+                    var j = i + 1
+                    while (j < text.length && text[j] in "+-0123456789") j++
+                    while (j < text.length && (text[j] == ' ' || text[j] == '\t')) j++
+                    if (j >= text.length || text[j] == '\n' || text[j] == '#') {
+                        blockIndent = indent
+                        i = j
+                        continue
+                    }
+                    prev = c
+                }
+                c == '[' || c == '{' -> { depth++; if (depth > max) max = depth; prev = c }
+                c == ']' || c == '}' -> { if (depth > 0) depth--; prev = c }
+                c == ' ' || c == '\t' -> spaced = true
+                else -> prev = c
+            }
+            if (c != ' ' && c != '\t') spaced = false
+            i++
+        }
+        return max
     }
 }

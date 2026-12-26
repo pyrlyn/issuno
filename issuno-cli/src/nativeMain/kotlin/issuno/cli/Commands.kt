@@ -312,6 +312,15 @@ class ReadyCmd : Cmd("ready", "Items that can be started now (exit 2 when there 
         if (claim) return claimOne()
         if (agent != null || id != null) throw UsageError("--agent and --id need --claim")
         val g = ws.graph()
+        limit?.let {
+            if (it < 0) {
+                throw IssunoException(
+                    Exit.INVALID,
+                    "LIMIT_INVALID",
+                    "--limit must not be negative, got $it",
+                )
+            }
+        }
         val items = g.ready().let { l -> limit?.let { l.take(it) } ?: l }
         emit(JsonOut.list("issuno.ready/1", items, g)) { if (items.isEmpty()) "nothing is ready" else items.joinToString("\n") { row(it, g, state.plain) } }
         if (items.isEmpty()) exit(Exit.NOTHING)
