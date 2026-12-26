@@ -275,6 +275,9 @@ class Workspace(
                     "pass --section NAME",
                 )
             }
+            if (setText != null && appendText != null) {
+                invalid("SECTION_TEXT_CONFLICT", "--set and --append cannot be combined", "pass one of them")
+            }
             if (section != null) {
                 if (!Regex("^[a-z0-9][a-z0-9-]*$").matches(section)) invalid("SECTION_INVALID", "section name '$section' must be lowercase letters, digits and dashes")
                 val before = doc.section(section)

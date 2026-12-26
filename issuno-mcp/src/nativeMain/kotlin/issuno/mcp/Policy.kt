@@ -14,6 +14,7 @@ class McpPolicy(val tier: Tier, private val base: McpConfig) {
 
     /** Why [tool] may not run with [args] in a project configured with [project], or null if it may. */
     fun denial(tool: ToolDef, args: Args?, project: McpConfig? = null): IssunoException? {
+        project?.let { unknownNames(it) }?.let { return it }
         for (cfg in listOfNotNull(base, project)) {
             if (tool.name in cfg.deny) return denied("TOOL_DENIED", "tool ${tool.name} is on the mcp.deny list", "remove it from mcp.deny in .issuno/config.yml")
             cfg.allow?.let { if (tool.name !in it) return denied("TOOL_DENIED", "tool ${tool.name} is not on the mcp.allow list", "add it to mcp.allow in .issuno/config.yml") }
@@ -31,9 +32,23 @@ class McpPolicy(val tier: Tier, private val base: McpConfig) {
 
         fun denied(code: String, message: String, hint: String? = null) = IssunoException(Exit.DENIED, code, message, hint)
 
+        /** A misspelled name would silently deny nothing, so it makes the config invalid (exit 3). */
+        private fun unknownNames(config: McpConfig): IssunoException? {
+            for ((key, names) in listOf("allow" to config.allow.orEmpty(), "deny" to config.deny)) {
+                val unknown = names.filter { it !in IssunoTools.byName }
+                if (unknown.isEmpty()) continue
+                return IssunoException(
+                    Exit.INVALID, "CONFIG_INVALID", "config.yml: mcp.$key: ${unknown.joinToString()} is not a tool that can be allowed or denied",
+                    "accepted: ${IssunoTools.byName.keys.joinToString()}",
+                )
+            }
+            return null
+        }
+
         /** Flags win over the start project's config; the built-in default tier is standard (4.17). */
         fun of(flagTier: String?, flagReadOnly: Boolean, config: McpConfig?): McpPolicy {
             val cfg = config ?: McpConfig()
+            unknownNames(cfg)?.let { throw it }
             val tier = Tier.parse(flagTier ?: cfg.tier ?: "standard")
                 ?: throw IssunoException(Exit.USAGE, "ARGUMENT_INVALID", "tier '$flagTier' is not one of ${Tier.entries.joinToString { it.wire }}")
             return McpPolicy(tier, cfg.copy(readOnly = cfg.readOnly || flagReadOnly))

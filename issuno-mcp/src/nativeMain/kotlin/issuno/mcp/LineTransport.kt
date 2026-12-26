@@ -17,6 +17,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 
@@ -43,6 +45,9 @@ class LineTransport(
     private val reject: (String) -> Unit = {},
 ) : AbstractTransport() {
     private val requests = Channel<JSONRPCRequest>(Channel.UNLIMITED)
+    /** Requests read but not dispatched yet, so that a cancel can still drop them. */
+    private val queued = mutableListOf<RequestId>()
+    private val queueLock = Mutex()
     private var pending: Pair<RequestId, CompletableDeferred<Unit>>? = null
     private var job: Job? = null
     private var closed = false
@@ -68,9 +73,14 @@ class LineTransport(
                 }
                 observe(msg)
                 when (msg) {
-                    is JSONRPCRequest -> requests.send(msg)
+                    is JSONRPCRequest -> {
+                        queueLock.withLock { queued.add(msg.id) }
+                        requests.send(msg)
+                    }
                     is JSONRPCNotification -> {
-                        if (msg.method == "notifications/cancelled") cancelled(msg.params)?.let(::finish)
+                        if (msg.method == "notifications/cancelled") cancelled(msg.params)?.let { id ->
+                            if (!queueLock.withLock { queued.remove(id) }) finish(id)
+                        }
                         _onMessage(msg)
                     }
                     else -> _onMessage(msg)
@@ -84,7 +94,8 @@ class LineTransport(
     private suspend fun dispatchLoop() {
         for (request in requests) {
             val done = CompletableDeferred<Unit>()
-            pending = request.id to done
+            val live = queueLock.withLock { queued.remove(request.id).also { if (it) pending = request.id to done } }
+            if (!live) continue // cancelled while it waited
             _onMessage(request)
             done.await()
             pending = null

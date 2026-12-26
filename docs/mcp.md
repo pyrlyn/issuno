@@ -57,6 +57,11 @@ approved root by the upward search, so a client cannot reach files outside what 
 cached and refreshed after `notifications/roots/list_changed`. If the client does not answer `roots/list`
 within 10 s, the call fails with `ROOTS_TIMEOUT` (exit class 5).
 
+Client roots that cannot be used (a missing directory, or not a `file://` URI or absolute path) never fall
+back to the start directory. When no root is usable, or the default project would be a first root that is
+not, the call is refused with `ROOT_NOT_APPROVED`. A client that sends an empty list names no root, so the
+start project applies.
+
 ## Tools
 
 Tiers keep the tool list short; they are not a security boundary (SPEC 4.16). Every tool listed here exists.
@@ -121,7 +126,12 @@ give up a claim, move the item back to `backlog`.
 The flags and the `mcp.*` keys of the project the server started in apply to every call. The `mcp.*` keys of
 the project a call targets apply as well, so the stricter setting wins. A project can only tighten what the
 server allows. A refusal has exit class 8 (`denied`). An invalid `mcp.*` value stops the server at start
-with exit 3.
+with exit 3 (`CONFIG_INVALID`), and so does a name in `mcp.allow` or `mcp.deny` that is not one of the tools
+above: a misspelled name would otherwise deny nothing. `issuno_discover` cannot be listed there. In a project
+that only a call targets, the same mistakes refuse the call.
+
+A resource needs the permission of the tool that returns the same data: `ready` for `issuno://ready`,
+`item_list` for `issuno://board` and `item_show` for `issuno://items/{id}`. `issuno://guide` has no item data.
 
 ## Actor
 

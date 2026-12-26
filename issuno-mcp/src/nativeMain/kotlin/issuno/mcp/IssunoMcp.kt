@@ -249,18 +249,19 @@ class IssunoMcp(
 
     // ------------------------------------------------------------------------------------ resources
 
+    // A resource shows what one read-only tool returns, so that tool's permission applies to it too.
     private fun registerResources() {
         server.addResource(GUIDE, "guide", "How to work with Issuno: work loop, readiness, tools, errors", "text/markdown") {
             ReadResourceResult(listOf(TextResourceContents(guide(), GUIDE, "text/markdown")))
         }
         server.addResource("issuno://ready", "ready", "Items that can be started now, best first (issuno.ready/1)", "application/json") {
-            json("issuno://ready", this) { ws -> ws.graph().let { g -> JsonOut.list("issuno.ready/1", g.ready(), g) } }
+            json("issuno://ready", "ready", this) { ws -> ws.graph().let { g -> JsonOut.list("issuno.ready/1", g.ready(), g) } }
         }
         server.addResource("issuno://board", "board", "Items by status category; done and cancelled as counts (issuno.board/1)", "application/json") {
-            json("issuno://board", this) { ws -> Guide.board(ws.graph()) }
+            json("issuno://board", "item_list", this) { ws -> Guide.board(ws.graph()) }
         }
         server.addResourceTemplate("issuno://items/{id}", "item", "One item with readiness, criteria and sections (issuno.item/1)", "application/json") { req, vars ->
-            json(req.params.uri, this) { ws ->
+            json(req.params.uri, "item_show", this) { ws ->
                 val g = ws.graph()
                 val s = ws.resolve(vars["id"] ?: "", g)
                 Changed(s, ws.load(s), g).let { JsonOut.item(it.summary, it.doc, it.graph) }
@@ -270,10 +271,15 @@ class IssunoMcp(
 
     fun guide(): String = Guide.text(version, policy, server.tools.values.map { it.tool.name }.mapNotNull { IssunoTools.byName[it] })
 
-    private suspend fun json(uri: String, conn: ClientConnection, build: (Workspace) -> JsonObject): ReadResourceResult {
+    private suspend fun json(uri: String, tool: String, conn: ClientConnection, build: (Workspace) -> JsonObject): ReadResourceResult {
         try {
+            val t = IssunoTools.byName.getValue(tool)
+            policy.denial(t, null)?.let { throw it }
             val root = roots.resolve(null, clientRoots(conn))
-            val doc = Workspace(fs, root, clock = clock).use(build)
+            val doc = Workspace(fs, root, clock = clock).use { ws ->
+                policy.denial(t, null, ws.config.mcp)?.let { throw it }
+                build(ws)
+            }
             return ReadResourceResult(listOf(TextResourceContents(JsonOut.encode(doc), uri, "application/json")))
         } catch (e: CancellationException) {
             throw e

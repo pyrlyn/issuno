@@ -145,6 +145,7 @@ object IssunoTools {
         ) { c ->
             val a = c.args
             if (a.has("section") && !a.has("set") && !a.has("append")) throw Args.usage("ARGUMENT_MISSING", "item_update: section needs set or append")
+            if (a.has("set") && a.has("append")) throw Args.usage("ARGUMENT_INVALID", "item_update: set and append cannot be combined")
             if (!a.has("section") && (a.has("set") || a.has("append"))) throw Args.usage("ARGUMENT_MISSING", "item_update: set and append need section")
             changed(
                 c.ws.edit(

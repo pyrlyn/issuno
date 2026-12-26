@@ -258,6 +258,25 @@ class CliTest {
     }
 
     @Test
+    fun setAndAppendTogetherAreRejected() {
+        cli("init")
+        val a = id(cli("new", "A", "--json"))
+        val r = cli("edit", a, "--section", "plan", "--set", "x", "--append", "y", "--json")
+        assertEquals(3, r.code)
+        assertEquals("SECTION_TEXT_CONFLICT", r.json["error"]!!.jsonObject["code"]!!.jsonPrimitive.content)
+        assertEquals(0, cli("edit", a, "--section", "plan", "--append", "y").code)
+    }
+
+    @Test
+    fun mcpRefusesToStartWithAMisspelledDenyList() {
+        cli("init")
+        val config = root / ".issuno" / "config.yml"
+        val text = fs.read(config) { readUtf8() }
+        fs.write(config) { writeUtf8(text + "mcp:\n  deny: [item_updat]\n") }
+        assertEquals(3, cli("mcp").code)
+    }
+
+    @Test
     fun setOrAppendWithoutSectionIsRejected() {
         cli("init")
         val a = id(cli("new", "A", "--json"))

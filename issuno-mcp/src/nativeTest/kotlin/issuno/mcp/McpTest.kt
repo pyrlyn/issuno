@@ -1,6 +1,7 @@
 package issuno.mcp
 
 import issuno.core.ConfigFormat
+import issuno.core.Exit
 import issuno.core.IdMode
 import issuno.core.IssunoException
 import issuno.core.JsonOut
@@ -260,6 +261,53 @@ class McpTest {
         c.close()
     }
 
+    @Test
+    fun deniedToolsAlsoCloseTheirResources() {
+        val denied = "schema_version: 1\nproject:\n  name: demo\n  prefix: is\nid_mode: counter\nmcp:\n  deny: [item_show, item_list]\n"
+        init(config = denied)
+        ws().use { it.create(NewItem("Hidden")) }
+        // The server starts in the project, then outside it, where only the target project's config denies.
+        for (c in listOf(Client(server()), Client(server(start = tmp), roots = listOf(fileUri(root))))) {
+            c.initialize()
+            fun read(uri: String) = c.request("resources/read", buildJsonObject { put("uri", uri) })
+            for (uri in listOf("issuno://items/is-1", "issuno://board")) {
+                val error = read(uri)["error"]!!.jsonObject
+                assertTrue(error.str("message").contains("mcp.deny"), "$uri: $error")
+            }
+            assertTrue(read("issuno://ready").containsKey("result"), "ready is not denied")
+            c.close()
+        }
+    }
+
+    @Test
+    fun aMisspelledToolNameInThePermissionsIsAnError() {
+        fun config(key: String) = "schema_version: 1\nproject:\n  name: demo\n  prefix: is\nid_mode: counter\nmcp:\n  $key: [item_updat]\n"
+        init()
+        for (key in listOf("deny", "allow")) {
+            fs.write(root / ".issuno" / "config.yml") { writeUtf8(config(key)) }
+            val e = assertFailsWith<IssunoException>(key) { server() }
+            assertEquals("CONFIG_INVALID", e.code)
+            assertEquals(Exit.INVALID, e.exit)
+            assertTrue(e.message.contains("mcp.$key") && e.message.contains("item_updat"), e.message)
+        }
+        // The same mistake in a project that only a call targets refuses the call.
+        val c = Client(server(start = tmp), roots = listOf(fileUri(root)))
+        c.initialize()
+        assertEquals("CONFIG_INVALID", c.err("item_list").str("code"))
+        c.close()
+    }
+
+    @Test
+    fun setAndAppendTogetherAreRefused() {
+        init()
+        ws().use { it.create(NewItem("One")) }
+        val c = Client(server())
+        c.initialize()
+        assertEquals("ARGUMENT_INVALID", c.err("item_update", args("id" to "is-1", "section" to "plan", "set" to "a", "append" to "b")).str("code"))
+        c.ok("item_update", args("id" to "is-1", "section" to "plan", "set" to "a"))
+        c.close()
+    }
+
     // ---------------------------------------------------------------------------------- errors
 
     @Test
@@ -330,6 +378,34 @@ class McpTest {
     }
 
     @Test
+    fun unusableClientRootsAreRefusedInsteadOfUsingTheStartProject() {
+        init()
+        val missing = fileUri(tmp / "missing")
+        for (uri in listOf(missing, "https://example.com/x", "proj")) {
+            val c = Client(server(), roots = listOf(uri))
+            c.initialize()
+            val e = c.err("item_create", args("title" to "Must not land in the start project"))
+            assertEquals("ROOT_NOT_APPROVED", e.str("code"), uri)
+            assertEquals(8, e["exit"]!!.jsonPrimitive.int)
+            c.close()
+        }
+
+        // The first root is the default project; when it is unusable, the next one is no substitute.
+        val c = Client(server(start = tmp), roots = listOf(missing, fileUri(root)))
+        c.initialize()
+        assertEquals("ROOT_NOT_APPROVED", c.err("item_create", args("title" to "Not here either")).str("code"))
+        c.ok("item_list", args("projectRoot" to root.toString()))
+        c.close()
+        assertEquals(0, ws().use { it.graph().items.size })
+
+        // A client that sends an empty list names no root, so the start project is used.
+        val none = Client(server(), roots = emptyList())
+        none.initialize()
+        none.ok("item_list")
+        none.close()
+    }
+
+    @Test
     fun rootPathsAndUris() {
         assertEquals("/a b/c".toPath(), Roots.parse("file:///a%20b/c", null))
         assertEquals("/x/y".toPath(), Roots.parse("file://localhost/x/y", null))
@@ -388,6 +464,27 @@ class McpTest {
         val results = calls.indices.map { c.awaitResponse(200 + it)["result"]!!.jsonObject }
         results.forEach { assertNull(it["isError"], "out-of-order call failed: $it") }
         assertEquals("is-1", results[1]["structuredContent"]!!.jsonObject.item().str("id"))
+        c.close()
+    }
+
+    @Test
+    fun aRequestCancelledWhileItWaitsNeverRuns() {
+        init()
+        // The first call waits for the client's roots, which are answered only in awaitResponse, after the
+        // cancel is already in the input; the second call is therefore still queued when the cancel is read.
+        val c = Client(server(), roots = listOf(fileUri(root)))
+        c.initialize()
+        fun create(id: Int, title: String) = c.send(buildJsonObject {
+            put("jsonrpc", "2.0"); put("id", id); put("method", "tools/call")
+            putJsonObject("params") { put("name", "item_create"); put("arguments", args("title" to title)) }
+        })
+        create(300, "First")
+        create(301, "Cancelled")
+        c.send(buildJsonObject { put("jsonrpc", "2.0"); put("method", "notifications/cancelled"); putJsonObject("params") { put("requestId", 301) } })
+        create(302, "Third")
+        c.awaitResponse(302)
+        assertEquals(listOf("First", "Third"), ws().use { it.graph().items.map { i -> i.title } }.sorted())
+        assertTrue(c.lines.none { Json.parseToJsonElement(it).jsonObject["id"]?.jsonPrimitive?.content == "301" }, "a cancelled request gets no response")
         c.close()
     }
 

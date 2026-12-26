@@ -15,20 +15,24 @@ import okio.Path.Companion.toPath
  * Order: the call's `projectRoot`, then the client's `roots`, then the start directory ([startDir]: the
  * `--root` flag, else `ISSUNO_ROOT`, else the current directory), searching upwards for `.issuno/`.
  * Approved roots are the client's roots when it sends any, otherwise the project found from [startDir]
- * (or [startDir] itself). The search upwards stops being valid once it leaves the approved root: a
- * project found above it is refused, so a client cannot reach files outside what it was given.
+ * (or [startDir] itself). Client roots that cannot be used never fall back to the start directory: that
+ * would run the call in a project the client did not name. The search upwards stops being valid once it
+ * leaves the approved root: a project found above it is refused, so a client cannot reach files outside
+ * what it was given.
  */
 class Roots(private val fs: FileSystem, private val startDir: Path) {
     private val fallback: Path by lazy { canonical(startDir)?.let { Workspace.discover(fs, it) ?: it } ?: startDir }
 
     /** The project root for a call; [clientRoots] are the client's root URIs, or null when it has none. */
     fun resolve(projectRoot: String?, clientRoots: List<String>?): Path {
-        val client = clientRoots?.mapNotNull { parse(it, null)?.let(::canonical) }?.takeIf { it.isNotEmpty() }
-        val approved = client ?: listOf(fallback)
+        val client = clientRoots?.takeIf { it.isNotEmpty() }
+            ?.map { uri -> uri to parse(uri, null)?.takeIf { it.isAbsolute }?.let(::canonical) }
+        val approved = client?.mapNotNull { it.second } ?: listOf(fallback)
+        if (client != null && approved.isEmpty()) throw unusable(client.map { it.first })
         val start = when {
             projectRoot != null -> parse(projectRoot, approved.first())
                 ?: throw Args.usage("ARGUMENT_INVALID", "projectRoot '$projectRoot' is not a path or file:// URI")
-            client != null -> client.first()
+            client != null -> client.first().let { (uri, path) -> path ?: throw unusable(listOf(uri)) }
             else -> startDir
         }
         val dir = canonical(start)
@@ -43,6 +47,11 @@ class Roots(private val fs: FileSystem, private val startDir: Path) {
     private fun outside(dir: Path, approved: List<Path>) = McpPolicy.denied(
         "ROOT_NOT_APPROVED", "$dir is outside the approved root(s) ${approved.joinToString()}",
         "pass a projectRoot inside an approved root, or add the project to the client's roots",
+    )
+
+    private fun unusable(uris: List<String>) = McpPolicy.denied(
+        "ROOT_NOT_APPROVED", "the client's root(s) ${uris.joinToString()} cannot be used: not an existing directory given as a file:// URI",
+        "correct the client's roots, or pass a projectRoot inside a root that exists",
     )
 
     private fun canonical(p: Path): Path? = try { fs.canonicalize(p) } catch (e: IOException) { null }
