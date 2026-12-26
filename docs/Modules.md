@@ -95,4 +95,4 @@ platform and the bundled SQLite version.
 | [scripts/e2e-concurrency.sh](../scripts/e2e-concurrency.sh) | Runs parallel writers and readers against a built binary and checks ids, files, edits and exit codes |
 | [scripts/bench-gen.sh](../scripts/bench-gen.sh) | Writes a deterministic synthetic project with N items |
 | [scripts/bench.sh](../scripts/bench.sh) | Measures warm queries, cold reindex and peak memory on such projects; needs hyperfine and jq |
-| [scripts/gen-ci.sh](../scripts/gen-ci.sh) | Generates `ci.yml` and `ci-command.yml` in `.github/workflows/` from [ci/ci.cue](../ci/ci.cue); `--check` fails on drift |
+| [ci/cue/gen.sh](../ci/cue/gen.sh) | Generates `ci.yml` and `ci-command.yml` in `.github/workflows/` from [ci/cue](../ci/cue); `check` fails on drift |
