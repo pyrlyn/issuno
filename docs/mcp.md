@@ -1,9 +1,16 @@
+---
+title: Issuno MCP server
+tags:
+  - issuno
+  - reference
+---
+
 # Issuno MCP server (alpha, first M4 slice)
 
 `issuno mcp` serves the [Model Context Protocol](https://modelcontextprotocol.io) over stdio. It follows
-SPEC 4.7, 4.16, 4.19 and 4.20. Tools return the same JSON documents as `--json` ([cli.md](cli.md#json-documents)),
+SPEC 4.7, 4.16, 4.19 and 4.20. Tools return the same JSON documents as `--json` ([[cli#JSON documents]]),
 so an agent and a person see one state. Items described in the specification but not here are not
-implemented yet (see [What is not here yet](#what-is-not-here-yet)).
+implemented yet (see [[#What is not here yet]]).
 
 ## Running it
 
@@ -74,7 +81,7 @@ SPEC 4.7 names more, and those are added as their phases land.
 | `item_create` | core | yes | `issuno.item/1` | `deps`: `ID` or `TYPE:ID` |
 | `item_update` | core | yes (destructive) | `issuno.item/1` | Fields and one section (`set` replaces, `append` adds) |
 | `item_move` | core | yes | `issuno.item/1` | Done or cancelled refused while children are open |
-| `ready` | core | only with `claim` | `issuno.ready/1` or `issuno.item/1` | See [Claims](#claims) |
+| `ready` | core | only with `claim` | `issuno.ready/1` or `issuno.item/1` | See [[#Claims]] |
 | `next` | core | no | `issuno.next/1` | |
 | `comment_add` | core | yes | `issuno.item/1` | |
 | `ac_check` | core | yes | `issuno.item/1` | `checked: false` unchecks |
@@ -102,7 +109,7 @@ one name is not permitted, none is enabled.
 ### Claims
 
 `ready` with `claim: true` takes the first ready item (or `id`) for `agent` (default: this client, see
-[Actor](#actor)). Under the project's id lock it moves the item to the first status of category `active`
+[[#Actor]]). Under the project's id lock it moves the item to the first status of category `active`
 and adds the agent to its assignees, so two agents never claim the same item. It returns the item
 (`issuno.item/1`), or an empty `issuno.ready/1` when nothing is ready. Repeating a claim you hold returns the
 item with `note: "already claimed by <agent>"`. Claiming an item that is not ready fails with `NOT_READY`

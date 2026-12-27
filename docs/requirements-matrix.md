@@ -1,6 +1,13 @@
+---
+title: Requirements matrix
+tags:
+  - issuno
+  - reference
+---
+
 # Requirements matrix
 
-One row per requirement group of [SPEC.md](../SPEC.md): phase, interface, accepting test, status.
+One row per requirement group of [[SPEC|SPEC.md]]: phase, interface, accepting test, status.
 Every PR keeps this table current. A row counts as **done** only when its accepting test runs green
 on the commit named in the PR. **Partial** means part of the row works; the gap is named. **Planned**
 means not started. **Blocked** names the blocker. Skipped checks are never counted as green.
@@ -31,7 +38,7 @@ Interfaces: CLI · MCP · TUI · Web · Sync. Tests: `core:` = `issuno-core/src/
 | 4.19 Exit codes 0–6, 8, 64 and error shape | M1/M4 | CLI, MCP | `cli:CliTest.fullSliceWithExitCodesAndJson`, `errorsAreJsonOnStdoutWithJsonFlag`, `mcp:McpTest.failuresAreIssunoErrorDocuments`, `readOnlyAndDenyListRefuseCallsWithExitEight`, smoke | done (7 is reserved for M7) |
 | 4.21 Degraded mode without index | M2 | CLI | `cli:CliTest.readsWithoutAUsableIndexMatchTheIndexedResults`, `writesWithoutAUsableIndexAreCorrectOrRefused` | done: 15 read commands give byte-identical output and exit codes with an unusable index; no item file changes. `search` without the index matches a substring instead of FTS words (documented in docs/cli.md) |
 | 4.15 Concurrent processes safe; lock timeouts fail clearly (4.19) | M2 | CLI | `scripts/e2e-concurrency.sh` (CI step after the smoke test), `core:WorkspaceTest.aFileRenamedWhileReadingIsFoundUnderItsNewName`, `createKeepsIdLockThroughPublicationAndReleasesItOnFailure` | partial: green locally on macOS arm64 and Linux arm64 (12 and 24 processes) and in CI on macOS, Linux x64/arm64 and Windows (12 processes). Windows needed an atomic lock create (okio's `mustCreate` is not atomic there) and a rescan when a file being renamed is access-denied. A lock left by a killed process is never reclaimed automatically (exit 5 with a hint); stale-lock handling is not specified yet |
-| 4.25 CI generated from CUE, drift check, free runners, mise pins | M0 | — | CI `generated` job; `scripts/gen-ci.sh --check` | done locally. The first CI run is on this PR |
+| 4.25 CI generated from CUE, drift check, free runners, mise pins | M0 | — | CI `generated` job; `ci/cue/gen.sh check` | done locally. The first CI run is on this PR |
 | 4.25 Release artifacts, checksums, signing, SBOM | M13 | — | — | planned (license open question 4 must be decided first) |
 | 4.5 Op-log, merge driver, cross-branch reads, per-branch versions of one id | M3 | CLI | — | planned |
 | Claim/renew/release/takeover in linked worktrees; stale lease generation rejected | M3 | CLI, MCP | — | planned (PR #1 wording on claim scope is pending review; see D11) |

@@ -1,8 +1,15 @@
+---
+title: M3 decisions for the owner
+tags:
+  - issuno
+  - adr
+---
+
 # M3 decisions for the owner
 
 M3 (op-log, merge driver, cross-branch reads, worktree claims) cannot start until the owner settles the
 questions below. This page compares PR #1 (`3ee31c4`, open) with SPEC.md on `main` (`bdf418c`) and lists
-the options. **Nothing here is decided.** It expands row D11 of [decisions-pending.md](decisions-pending.md).
+the options. **Nothing here is decided.** It expands row D11 of [[decisions-pending]].
 
 Line references: `main:N` is `SPEC.md` at `bdf418c`; `PR1:N` is `SPEC.md` at `3ee31c4`.
 

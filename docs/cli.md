@@ -1,3 +1,10 @@
+---
+title: Issuno CLI contract
+tags:
+  - issuno
+  - reference
+---
+
 # Issuno CLI contract (alpha, M0–M2, first M4 slice)
 
 This page is the machine contract for the commands that exist today. It follows SPEC 4.6, 4.18 and 4.19.
@@ -7,7 +14,7 @@ Commands listed in the specification but not here are not implemented yet.
 
 | Flag | Meaning |
 |---|---|
-| `--json` | One JSON document on stdout. Errors use the same channel (see [Errors](#errors)). |
+| `--json` | One JSON document on stdout. Errors use the same channel (see [[#Errors]]). |
 | `--plain` | Linear tab-separated rows, no padding, color or box drawing. |
 | `--quiet`, `-q` | Print nothing on success. The exit code still reports the result. |
 | `--timings` | After the command, print one line to stderr with the wall time of each phase: `scan` (listing item files), `index` (SQLite refresh and reads, or parsing files without an index), `query` (graph and readiness), `render`, `output`, then `other` and `total`. Stdout is unchanged (SPEC 4.20). |
@@ -37,13 +44,13 @@ Environment: `ISSUNO_ACTOR` overrides the actor (otherwise `git config user.name
 | `comment ID TEXT` / `note ID TEXT` | Adds a comment (a `### <time> · <actor>` block) or a timestamped note line. |
 | `dep add ID TARGET [--type T]` | Records that ID waits for TARGET (for blocking types). Refused (exit 3) if it would close a cycle. |
 | `dep rm ID TARGET [--type T]` / `dep tree ID` | Removes a dependency / prints the upstream tree, a text alternative to the graph. |
-| `ready [-n N]` / `next` / `blocked` | See [Readiness](#readiness). Exit 2 when the list is empty. |
-| `ready --claim [--id ID] [--agent A]` | Takes the first ready item (or ID) for A (default: the actor): first `active` status, A added to the assignees, under the id lock. Prints the item; exit 2 if nothing is ready; exit 5 (`NOT_READY`) if ID is not ready; repeating your own claim is a no-op with a note. No lease yet (decisions-pending.md D16). `--id`/`--agent` without `--claim` exit 64. |
+| `ready [-n N]` / `next` / `blocked` | See [[#Readiness]]. Exit 2 when the list is empty. |
+| `ready --claim [--id ID] [--agent A]` | Takes the first ready item (or ID) for A (default: the actor): first `active` status, A added to the assignees, under the id lock. Prints the item; exit 2 if nothing is ready; exit 5 (`NOT_READY`) if ID is not ready; repeating your own claim is a no-op with a note. No lease yet (D16 in [[decisions-pending]]). `--id`/`--agent` without `--claim` exit 64. |
 | `validate` | Parse errors, duplicate ids, missing references, cycles, unknown statuses, bad timestamps. Exit 3 on errors. |
 | `search TEXT` | FTS5 search over titles and bodies. Words are matched literally; FTS operators in the input have no effect. |
 | `graph [-f text\|dot\|mermaid]` | Dependency and parent edges. |
 | `tag list` / `reindex` | Tag counts / rebuild the SQLite index from the files. |
-| `mcp [--tier core\|standard\|all] [--read-only] [--transport stdio]` | MCP server over stdio until stdin ends. See [mcp.md](mcp.md). `--transport http` exits 6 (comes with `issuno web`, M6). |
+| `mcp [--tier core\|standard\|all] [--read-only] [--transport stdio]` | MCP server over stdio until stdin ends. See [[mcp]]. `--transport http` exits 6 (comes with `issuno web`, M6). |
 
 ## Readiness
 
