@@ -79,7 +79,7 @@ class McpTest {
         private val done = Channel<Unit>(1)
 
         init {
-            val transport = LineTransport({ runBlocking { inbox.receive() } }, { outbox.trySend(it) }, Dispatchers.IO, mcp::observe)
+            val transport = LineTransport({ runBlocking { inbox.receive() } }, { outbox.trySend(it) }, Dispatchers.IO, mcp::observe, mcp::admitRoots)
             scope.launch { mcp.serve(transport); done.send(Unit) }
         }
 

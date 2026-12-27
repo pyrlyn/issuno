@@ -26,6 +26,7 @@ fun serveStdio(mcp: IssunoMcp) {
             writeLine = { line -> fputs(line + "\n", stdout); fflush(stdout) },
             readDispatcher = Dispatchers.IO,
             observe = mcp::observe,
+            prepare = mcp::admitRoots,
             reject = ::logError,
         )
         mcp.serve(transport)

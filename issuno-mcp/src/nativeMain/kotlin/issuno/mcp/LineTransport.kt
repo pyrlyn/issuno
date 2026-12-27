@@ -41,6 +41,8 @@ class LineTransport(
     private val readDispatcher: CoroutineDispatcher,
     /** Sees every message from the client before the protocol does (roots change notifications). */
     private val observe: (JSONRPCMessage) -> Unit = {},
+    /** May rewrite the JSON of a client message before the SDK decodes it ([IssunoMcp.admitRoots]). */
+    private val prepare: (JsonElement) -> JsonElement = { it },
     /** Lines that are not JSON-RPC go here (stderr in the binary); they are skipped. */
     private val reject: (String) -> Unit = {},
 ) : AbstractTransport() {
@@ -66,7 +68,7 @@ class LineTransport(
                 val line = withContext(readDispatcher) { readLine() } ?: break
                 if (line.isBlank()) continue
                 val msg = try {
-                    McpJson.decodeFromString(JSONRPCMessage.serializer(), line.trimEnd('\r'))
+                    McpJson.decodeFromJsonElement(JSONRPCMessage.serializer(), prepare(McpJson.parseToJsonElement(line.trimEnd('\r'))))
                 } catch (e: Exception) {
                     reject("ignored a line that is not a JSON-RPC message: ${e.message?.lineSequence()?.firstOrNull()}")
                     continue

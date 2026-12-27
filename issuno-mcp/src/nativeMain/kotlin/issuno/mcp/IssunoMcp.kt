@@ -32,6 +32,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -69,6 +71,8 @@ class IssunoMcp(
     private val roots = Roots(fs, startDir)
     private var rootsCache: List<String>? = null
     private var rootsFresh = false
+    /** Stand-in URI to the text the client sent, for the last roots answer ([admitRoots]). */
+    private var renamedRoots: Map<String, String> = emptyMap()
 
     // Taken from the initialize request as the transport reads it. The SDK session would also know them,
     // but only once createSession() returns, and by then the first calls may already be running.
@@ -120,6 +124,25 @@ class IssunoMcp(
         }
     }
 
+    /**
+     * Lets a `roots/list` answer with roots that are not `file://` URIs through the SDK, which refuses to
+     * decode the whole answer: the call would wait for it until [ROOTS_TIMEOUT]. Such roots get a stand-in
+     * URI here and their own text back in [clientRoots], where [Roots] decides about them.
+     */
+    fun admitRoots(message: JsonElement): JsonElement {
+        val answer = message as? JsonObject ?: return message
+        val result = answer["result"] as? JsonObject ?: return message
+        val list = result["roots"] as? JsonArray ?: return message
+        val renamed = mutableMapOf<String, String>()
+        val admitted = list.mapIndexed { i, root ->
+            val uri = ((root as? JsonObject)?.get("uri") as? JsonPrimitive)?.takeIf { it.isString }?.content
+            if (root !is JsonObject || uri == null || uri.startsWith("file://")) root
+            else "file://root-$i.invalid/".let { renamed[it] = uri; JsonObject(root + ("uri" to JsonPrimitive(it))) }
+        }
+        renamedRoots = renamed
+        return JsonObject(answer + ("result" to JsonObject(result + ("roots" to JsonArray(admitted)))))
+    }
+
     /** Actor of changes (SPEC 4.18): `ISSUNO_ACTOR`, then `agent:<client name>`, then the user. */
     fun actor(): String = env("ISSUNO_ACTOR")
         ?: clientName?.let { n -> n.lowercase().map { if (it.isLetterOrDigit() || it in "._-") it else '-' }.joinToString("").trim('-') }
@@ -131,7 +154,7 @@ class IssunoMcp(
         if (!clientHasRoots || conn == null) return null
         if (!rootsFresh) {
             rootsCache = try {
-                withTimeout(ROOTS_TIMEOUT) { conn.listRoots().roots.map { it.uri } }
+                withTimeout(ROOTS_TIMEOUT) { conn.listRoots().roots.map { renamedRoots[it.uri] ?: it.uri } }
             } catch (e: TimeoutCancellationException) {
                 throw IssunoException(Exit.CONFLICT, "ROOTS_TIMEOUT", "the client did not answer roots/list within $ROOTS_TIMEOUT", "pass projectRoot explicitly")
             }
