@@ -125,7 +125,7 @@ object JsonOut {
     }
 
     fun tags(g: Graph): JsonObject = buildJsonObject {
-        val counts = g.items.groupBy { it.tag ?: "main" }.mapValues { it.value.size }.entries.sortedBy { it.key }
+        val counts = g.items.groupBy { it.tag ?: DEFAULT_TAG }.mapValues { it.value.size }.entries.sortedBy { it.key }
         put("schema", "issuno.tags/1")
         putJsonArray("tags") { counts.forEach { (t, n) -> add(buildJsonObject { put("tag", t); put("count", n) }) } }
     }

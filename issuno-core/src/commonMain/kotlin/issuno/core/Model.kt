@@ -92,6 +92,9 @@ data class Dep(val type: String, val id: String) : Comparable<Dep> {
     }
 }
 
+/** The tag context of an item that names none (SPEC: "a task belongs to one tag, `main` by default"). */
+const val DEFAULT_TAG = "main"
+
 val ITEM_TYPES = listOf("epic", "feature", "task", "subtask", "bug", "chore", "spike", "decision-task", "gate", "message")
 val PRIORITIES = listOf("P0", "P1", "P2", "P3", "P4")
 

@@ -14,6 +14,7 @@ import com.github.ajalt.clikt.parameters.types.choice
 import com.github.ajalt.clikt.parameters.types.int
 import issuno.core.Category
 import issuno.core.Changed
+import issuno.core.DEFAULT_TAG
 import issuno.core.Dep
 import issuno.core.DepType
 import issuno.core.Exit
@@ -401,7 +402,7 @@ class TagCmd : NoOpCliktCommand(name = "tag") {
 class TagListCmd : Cmd("list", "List tags with item counts.") {
     override fun run() {
         val g = ws.graph()
-        val counts = g.items.groupBy { it.tag ?: "main" }.mapValues { it.value.size }.entries.sortedBy { it.key }
+        val counts = g.items.groupBy { it.tag ?: DEFAULT_TAG }.mapValues { it.value.size }.entries.sortedBy { it.key }
         emit(JsonOut.tags(g)) { counts.joinToString("\n") { "${it.key}\t${it.value}" } }
     }
 }

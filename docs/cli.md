@@ -36,7 +36,7 @@ Environment: `ISSUNO_ACTOR` overrides the actor (otherwise `git config user.name
 | `sub add PARENT TITLE [-p] [-d]` | Creates a subtask with id `PARENT.n`. |
 | `edit ID [--title] [--type] [-p] [-s] [--tag] [--parent] [--add-label]… [--rm-label]… [--add-assignee]… [--rm-assignee]… [--section NAME (--set TEXT \| --append TEXT)]` | Changes fields or one body section. An empty `--tag ""` or `--parent ""` clears the field. |
 | `show ID` | Item with readiness, reasons, dependencies, dependents, children, criteria and sections. |
-| `list [-s status]… [--category c]… [-t type]… [-l label]… [-a assignee]… [--tag] [--parent] [--ready] [--blocked] [--all] [--sort priority\|created\|updated\|id]` | Open items by default; `--all`, `--status` or `--category` include closed ones. |
+| `list [-s status]… [--category c]… [-t type]… [-l label]… [-a assignee]… [--tag] [--parent] [--ready] [--blocked] [--all] [--sort priority\|created\|updated\|id]` | Open items by default; `--all`, `--status` or `--category` include closed ones. `--tag main` also matches items without a tag, as `tag list` counts them. |
 | `move ID -s STATUS` | Sets the status. Moving to a closed status follows the `close` rule for children. |
 | `close ID [--reason R]` | First status of category `done`. Refused (exit 6) while children are open. Idempotent. |
 | `reopen ID` | Back to `default_status`. Clears `close_reason`. Idempotent. |

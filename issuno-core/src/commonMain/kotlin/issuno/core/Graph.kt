@@ -149,7 +149,8 @@ class Graph(val items: List<Summary>, val config: Config, val now: Instant, val 
 
     /**
      * Items matching [q], in its sort order. Closed items are hidden unless [ItemQuery.all] is set or a
-     * status or category filter is given. [parentId] must already be resolved.
+     * status or category filter is given. [parentId] must already be resolved. An item without a tag
+     * belongs to [DEFAULT_TAG], as `tag list` counts it.
      */
     fun query(q: ItemQuery, parentId: String? = null): List<Summary> {
         val hits = items.filter { s ->
@@ -160,7 +161,7 @@ class Graph(val items: List<Summary>, val config: Config, val now: Instant, val 
                 (q.type.isEmpty() || s.type in q.type) &&
                 (q.label.isEmpty() || q.label.all { it in s.labels }) &&
                 (q.assignee.isEmpty() || q.assignee.any { it in s.assignees }) &&
-                (q.tag == null || s.tag == q.tag) &&
+                (q.tag == null || (s.tag ?: DEFAULT_TAG) == q.tag) &&
                 (parentId == null || s.parent == parentId) &&
                 (!q.ready || readiness(s).ready) &&
                 (!q.blocked || readiness(s).blocked)

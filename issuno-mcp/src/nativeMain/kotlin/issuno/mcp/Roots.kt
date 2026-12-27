@@ -98,11 +98,21 @@ class Roots(private val fs: FileSystem, private val startDir: Path) {
             while (i < src.size) {
                 if (src[i] == '%'.code.toByte()) {
                     if (i + 2 >= src.size) return null
-                    out += (src.decodeToString(i + 1, i + 3).toIntOrNull(16) ?: return null).toByte()
+                    // Exactly two hex digits (RFC 3986 pct-encoded); toIntOrNull alone would also take "+f" or "-1".
+                    val hi = hexValue(src[i + 1]) ?: return null
+                    val lo = hexValue(src[i + 2]) ?: return null
+                    out += (hi * 16 + lo).toByte()
                     i += 3
                 } else out += src[i++]
             }
             return out.toByteArray().decodeToString()
+        }
+
+        private fun hexValue(b: Byte): Int? = when (val c = (b.toInt() and 0xFF).toChar()) {
+            in '0'..'9' -> c - '0'
+            in 'a'..'f' -> c - 'a' + 10
+            in 'A'..'F' -> c - 'A' + 10
+            else -> null
         }
     }
 }
