@@ -15,7 +15,8 @@ private val now = Instant.parse("2026-12-13T12:00:00Z")
 private fun s(
     id: String, status: String = "backlog", priority: String = "P2", deps: List<Dep> = emptyList(), parent: String? = null,
     created: String = "2026-12-13T10:00:00Z", defer: String? = null, lease: String? = null, draft: Boolean = false, path: String = "items/$id.md",
-) = Summary(path, id, "title $id", "task", status, priority, null, parent, emptyList(), emptyList(), deps, defer, lease, created, null, draft)
+    tag: String? = null,
+) = Summary(path, id, "title $id", "task", status, priority, tag, parent, emptyList(), emptyList(), deps, defer, lease, created, null, draft)
 
 private fun blocks(id: String) = Dep("blocks", id)
 
@@ -128,5 +129,14 @@ class GraphTest {
         val t = g.tree("is-a")
         assertEquals(listOf(0, 1, 2), t.map { it.first })
         assertTrue(t.last().second.endsWith("(cycle)"))
+    }
+
+    @Test
+    fun anUntaggedItemIsInTheMainTag() {
+        // `tag list` counts untagged items under main, so a filter on main must return them too.
+        val g = Graph(listOf(s("is-a"), s("is-b", tag = "main"), s("is-c", tag = "ui")), cfg, now)
+        assertEquals(listOf("is-a", "is-b"), g.query(ItemQuery(tag = "main", sort = "id")).map { it.id })
+        assertEquals(listOf("is-c"), g.query(ItemQuery(tag = "ui")).map { it.id })
+        assertEquals(listOf("is-a", "is-b", "is-c"), g.query(ItemQuery(sort = "id")).map { it.id })
     }
 }

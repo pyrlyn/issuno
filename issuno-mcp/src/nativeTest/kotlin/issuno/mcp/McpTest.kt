@@ -429,6 +429,11 @@ class McpTest {
         assertNull(Roots.parse("file://other-host/x", null))
         assertNull(Roots.parse("https://example.com/x", null))
         assertNull(Roots.parse("file:///bad%2", null))
+        // A percent escape is exactly two hex digits; a sign is not one.
+        assertNull(Roots.parse("file:///bad%-1", null))
+        assertNull(Roots.parse("file:///bad%+f", null))
+        assertNull(Roots.parse("file:///bad%-0x", null))
+        assertEquals("/a/b".toPath(), Roots.parse("file:///a%2Fb", null))
         assertTrue(Roots.inside("/a/b/c".toPath(), "/a/b".toPath()))
         assertTrue(Roots.inside("/a/b".toPath(), "/a/b".toPath()))
         assertFalse(Roots.inside("/a/bc".toPath(), "/a/b".toPath()))
