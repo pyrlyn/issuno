@@ -76,11 +76,12 @@ Linux and Windows archives are added to the verification metadata by hand.
 
 The workflows [ci.yml](../.github/workflows/ci.yml) and
 [ci-command.yml](../.github/workflows/ci-command.yml) are generated from
-[ci/ci.cue](../ci/ci.cue). Do not edit the YAML by hand:
+[ci/cue](../ci/cue), with the shared rules of [pyrlyn/ci](https://github.com/pyrlyn/ci). Do not edit the YAML by hand:
 
 ```sh
-sh scripts/gen-ci.sh           # regenerate
-sh scripts/gen-ci.sh --check   # fail when a committed file differs
+bash ci/cue/gen.sh          # regenerate
+bash ci/cue/gen.sh check    # fail when a committed file differs
+bash ci/cue/gen.sh update   # take the newest pyrlyn/ci, then regenerate
 ```
 
 CI runs on pushes to `main` and once per pull request, when it is opened, reopened or marked ready
@@ -91,7 +92,7 @@ The jobs run in this order; each one needs the one before it, so a failure stops
 
 | Job | Runs on | What it does |
 |---|---|---|
-| `generated` | Linux | `sh scripts/gen-ci.sh --check` |
+| `generated` | Linux | `bash ci/cue/gen.sh check` |
 | `build-linux` | Linux x64 (linuxX64 and linuxArm64) | Runs the tests of both modules, links the release binary, runs the smoke and concurrency scripts, reports the binary size and uploads the binary |
 | `run-linux-arm64` | Linux arm64 | Downloads the linuxArm64 test binaries and release binary built on x64 and runs the tests and both scripts |
 | `build-desktop` | macOS (macosArm64) and Windows (mingwX64) | The same steps as `build-linux` |

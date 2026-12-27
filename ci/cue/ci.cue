@@ -1,28 +1,17 @@
-// CI workflow definitions (SPEC 4.25): `workflow` is ci.yml, `command` is ci-command.yml. Generate the YAML with
-// scripts/gen-ci.sh; never edit it by hand.
+// The CI workflow (SPEC 4.25). Generate the YAML with `bash ci/cue/gen.sh`; never edit it by hand.
 //
 // Order: the drift check, the Linux builds, the arm64 Linux run, then macOS and Windows. A failed job stops the rest.
 // A pull request starts CI once, when it is opened or marked ready for review; drafts and later pushes start
 // nothing. Comment `/ci` or `run ci` on the pull request to run it for the last commit. GitHub does not count such a
 // run on the pull request, so `manual-result` copies its result to the commit.
-//
-// Actions are pinned by commit: checkout v7.0.1, mise-action v5.6.0, cache v6.1.0,
-// setup-gradle (gradle/actions) v6.5.0, upload-artifact v7.0.2, download-artifact v8.0.2.
 package ci
 
-import "list"
+import (
+	"list"
 
-_pins: {
-	checkout:       "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
-	mise:           "jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca"
-	cache:          "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
-	setupGradle:    "gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb"
-	uploadArtifact:   "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
-	downloadArtifact: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333"
-}
-
-// Pinned commit of pyrlyn/ci.
-_shared: "6ef9d2e4bb1b1e1bcd3b33fad962d0de7e29d106"
+	"github.com/pyrlyn/ci/pipeline"
+	shared "github.com/pyrlyn/ci/steps"
+)
 
 // Free GitHub-hosted runners only. Kotlin/Native has no arm64 Linux host, so linuxArm64 is
 // compiled on x64 (runs: false) and its binaries are executed by the arm64 job below.
@@ -38,36 +27,24 @@ _desktop: [
 _release: "issuno-cli/build/bin/${{ matrix.target }}/releaseExecutable/${{ matrix.bin }}"
 
 _setup: [
-	{uses: _pins.checkout, with: {"persist-credentials": false}},
-	{uses: _pins.mise, with: {install: true, cache: true}},
+	{uses: shared.#Actions.checkout.ref, with: {"persist-credentials": false}},
+	{uses: shared.#Actions.mise.ref, with: {install: true, cache: true}},
 ]
 
-workflow: {
+workflows: ci: {
 	name: "ci"
 	on: {
-		pull_request: types: ["opened", "reopened", "ready_for_review"]
-		push: branches: ["main"]
+		pull_request: types: pipeline.#PullRequestTypes
+		push: branches:      ["main"]
 		workflow_dispatch: {}
 	}
 	permissions: contents: "read"
-	// A pull request and the manual runs on its branch share a group, so a new run replaces the old one.
-	concurrency: {
-		group:                "ci-${{ github.event_name == 'push' && github.ref || github.event.pull_request.head.label || format('{0}:{1}', github.repository_owner, github.ref_name) }}"
-		"cancel-in-progress": true
-	}
+	concurrency: pipeline.#Concurrency & {#push: "ref"}
 	jobs: {
-		generated: {
-			name:              "workflow is generated from ci/ci.cue"
-			if:                "github.event_name != 'pull_request' || !github.event.pull_request.draft"
-			"runs-on":         "ubuntu-latest"
-			"timeout-minutes": 10
-			steps: list.Concat([_setup, [
-				{name: "check drift", run: "sh scripts/gen-ci.sh --check"},
-			]])
-		}
+		generated: pipeline.#Generated & {name: "workflow is generated from ci/cue"}
 		// The build of one target; `build-linux` and `build-desktop` add the targets.
 		_build: {
-			needs: [...string]
+			needs:             [...string]
 			name:              "build and test (${{ matrix.target }})"
 			"runs-on":         "${{ matrix.os }}"
 			"timeout-minutes": 60
@@ -79,13 +56,13 @@ workflow: {
 			steps: list.Concat([_setup, [
 				{
 					name: "cache Kotlin/Native toolchain"
-					uses: _pins.cache
+					uses: shared.#Actions.cache.ref
 					with: {
 						path: "~/.konan"
 						key:  "konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}"
 					}
 				},
-				{uses: _pins.setupGradle},
+				{uses: shared.#Actions.setupGradle.ref},
 				{
 					name: "unit, format and e2e tests"
 					if:   "matrix.runs"
@@ -99,7 +76,7 @@ workflow: {
 				{
 					name: "upload test reports"
 					if:   "failure()"
-					uses: _pins.uploadArtifact
+					uses: shared.#Actions.uploadArtifact.ref
 					with: {
 						name:             "test-reports-${{ matrix.target }}"
 						path:             "*/build/reports/tests/"
@@ -126,7 +103,7 @@ workflow: {
 				},
 				{
 					name: "upload binary"
-					uses: _pins.uploadArtifact
+					uses: shared.#Actions.uploadArtifact.ref
 					with: {
 						name:             "issuno-${{ matrix.target }}"
 						path:             _release
@@ -136,7 +113,7 @@ workflow: {
 				{
 					name: "upload test binaries"
 					if:   "!matrix.runs"
-					uses: _pins.uploadArtifact
+					uses: shared.#Actions.uploadArtifact.ref
 					with: {
 						name: "tests-${{ matrix.target }}"
 						path: """
@@ -159,8 +136,8 @@ workflow: {
 			"runs-on":         "ubuntu-24.04-arm"
 			"timeout-minutes": 20
 			steps: [
-				{uses: _pins.checkout, with: {"persist-credentials": false}},
-				{uses: _pins.downloadArtifact, with: {name: "tests-linuxArm64"}},
+				{uses: shared.#Actions.checkout.ref, with: {"persist-credentials": false}},
+				{uses: shared.#Actions.downloadArtifact.ref, with: {name: "tests-linuxArm64"}},
 				{
 					name: "unit, format and e2e tests"
 					run: """
@@ -183,36 +160,6 @@ workflow: {
 			needs: ["build-linux", "run-linux-arm64"]
 			strategy: matrix: include: _desktop
 		}
-		"manual-result": {
-			name: "manual result"
-			needs: ["generated", "build-linux", "run-linux-arm64", "build-desktop"]
-			if: "always() && github.event_name == 'workflow_dispatch'"
-			permissions: statuses: "write"
-			uses: "pyrlyn/ci/.github/workflows/ci-report.yml@\(_shared)"
-			with: needs: "${{ toJSON(needs) }}"
-		}
-	}
-}
-
-// Runs ci.yml for the last commit of a pull request when somebody with write access comments `/ci`, `run ci` or
-// `запусти ci`. The shared workflow checks the access and never runs code of the pull request. GitHub starts this
-// workflow from the default branch.
-command: {
-	name: "CI command"
-	on: issue_comment: types: ["created"]
-	permissions: {}
-	// One group per comment, so that a later comment never drops the command.
-	concurrency: {
-		group:                "ci-command-${{ github.event.comment.id }}"
-		"cancel-in-progress": true
-	}
-	jobs: command: {
-		permissions: {
-			actions:         "write"
-			contents:        "read"
-			"pull-requests": "write"
-			statuses:        "write"
-		}
-		uses: "pyrlyn/ci/.github/workflows/ci-command.yml@\(_shared)"
+		"manual-result": pipeline.#ManualResult & {needs: ["generated", "build-linux", "run-linux-arm64", "build-desktop"]}
 	}
 }

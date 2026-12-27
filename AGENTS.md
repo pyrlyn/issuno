@@ -14,7 +14,7 @@ work in `.issuno/`.
 | --- | --- |
 | `issuno-core/` | Model, file format, index, graph and use cases |
 | `issuno-cli/` | The `issuno` executable (Clikt commands) |
-| `ci/ci.cue`, `scripts/gen-ci.sh` | Source and generator of `.github/workflows/ci.yml` |
+| `ci/cue/`, `ci/cue/gen.sh` | Source and generator of `.github/workflows/` |
 | `SPEC.md`, `docs/` | Specification and documentation |
 
 ## Documentation
