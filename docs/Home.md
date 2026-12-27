@@ -15,11 +15,12 @@ under `.issuno/`; a disposable SQLite index serves queries. This page maps every
 - [[Overview]]: what Issuno is, what works today and what is planned.
 - [[Usage]]: building a binary, first commands, configuration and environment.
 - [[cli|CLI contract]]: commands, flags, readiness rules, JSON schemas, exit codes, on-disk format.
+- [[mcp|MCP server]]: tools, resources, prompts, permissions and project roots for agents.
 
 ## How it is built
 
 - [[Architecture]]: components, read and write paths, locking, the index and degraded mode.
-- [[Modules]]: the two Gradle modules, their source sets and files.
+- [[Modules]]: the three Gradle modules, their source sets and files.
 - [[Build]]: toolchain, build and test commands, dependency pinning, CI.
 
 ## Specification and status
@@ -30,7 +31,7 @@ under `.issuno/`; a disposable SQLite index serves queries. This page maps every
 
 ## Decisions
 
-- [[decisions-pending|Decisions pending review]]: implementation choices D1–D14 that wait for the
+- [[decisions-pending|Decisions pending review]]: implementation choices D1–D19 that wait for the
   owner.
 - [[m3-decisions|M3 decisions for the owner]]: the questions behind D11 (claims, merge driver,
   headless sync).

@@ -66,12 +66,12 @@ workflows: ci: {
 				{
 					name: "unit, format and e2e tests"
 					if:   "matrix.runs"
-					run:  "./gradlew --no-daemon :issuno-core:${{ matrix.target }}Test :issuno-cli:${{ matrix.target }}Test"
+					run:  "./gradlew --no-daemon :issuno-core:${{ matrix.target }}Test :issuno-mcp:${{ matrix.target }}Test :issuno-cli:${{ matrix.target }}Test"
 				},
 				{
 					name: "link test binaries for the arm64 runner"
 					if:   "!matrix.runs"
-					run:  "./gradlew --no-daemon :issuno-core:linkDebugTest${{ matrix.task }} :issuno-cli:linkDebugTest${{ matrix.task }}"
+					run:  "./gradlew --no-daemon :issuno-core:linkDebugTest${{ matrix.task }} :issuno-mcp:linkDebugTest${{ matrix.task }} :issuno-cli:linkDebugTest${{ matrix.task }}"
 				},
 				{
 					name: "upload test reports"
@@ -98,6 +98,11 @@ workflows: ci: {
 					run:  "sh scripts/e2e-concurrency.sh \(_release)"
 				},
 				{
+					name: "MCP over stdio on this OS"
+					if:   "matrix.runs"
+					run:  "sh scripts/e2e-mcp.sh \(_release)"
+				},
+				{
 					name: "report binary size"
 					run:  "ls -l \(_release) | tee -a \"$GITHUB_STEP_SUMMARY\""
 				},
@@ -118,6 +123,7 @@ workflows: ci: {
 						name: "tests-${{ matrix.target }}"
 						path: """
 							issuno-core/build/bin/${{ matrix.target }}/debugTest/test.kexe
+							issuno-mcp/build/bin/${{ matrix.target }}/debugTest/test.kexe
 							issuno-cli/build/bin/${{ matrix.target }}/debugTest/test.kexe
 							\(_release)
 							"""
@@ -141,8 +147,9 @@ workflows: ci: {
 				{
 					name: "unit, format and e2e tests"
 					run: """
-						chmod +x issuno-core/build/bin/linuxArm64/debugTest/test.kexe issuno-cli/build/bin/linuxArm64/debugTest/test.kexe issuno-cli/build/bin/linuxArm64/releaseExecutable/issuno.kexe
+						chmod +x issuno-core/build/bin/linuxArm64/debugTest/test.kexe issuno-mcp/build/bin/linuxArm64/debugTest/test.kexe issuno-cli/build/bin/linuxArm64/debugTest/test.kexe issuno-cli/build/bin/linuxArm64/releaseExecutable/issuno.kexe
 						(cd issuno-core && ISSUNO_TESTDATA=src/commonTest/testdata ./build/bin/linuxArm64/debugTest/test.kexe)
+						(cd issuno-mcp && ./build/bin/linuxArm64/debugTest/test.kexe)
 						(cd issuno-cli && ./build/bin/linuxArm64/debugTest/test.kexe)
 						"""
 				},
@@ -153,6 +160,10 @@ workflows: ci: {
 				{
 					name: "concurrent CLI processes on this OS"
 					run:  "sh scripts/e2e-concurrency.sh issuno-cli/build/bin/linuxArm64/releaseExecutable/issuno.kexe"
+				},
+				{
+					name: "MCP over stdio on this OS"
+					run:  "sh scripts/e2e-mcp.sh issuno-cli/build/bin/linuxArm64/releaseExecutable/issuno.kexe"
 				},
 			]
 		}

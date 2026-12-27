@@ -95,6 +95,28 @@ class CliTest {
     }
 
     @Test
+    fun readyClaimTakesTheBestItemOnce() {
+        cli("init")
+        assertEquals(2, cli("ready", "--claim").code, "nothing to claim -> nothing to do")
+        val a = id(cli("new", "First", "-p", "P1", "--json"))
+        val b = id(cli("new", "Second", "--json"))
+        val claimed = cli("ready", "--claim", "--json").json["item"]!!.jsonObject
+        assertEquals(a, claimed["id"]!!.jsonPrimitive.content)
+        assertEquals("in_progress", claimed["status"]!!.jsonPrimitive.content)
+        assertEquals("agent:test", claimed["assignees"]!!.jsonArray.single().jsonPrimitive.content)
+        assertEquals(listOf(b), ids(cli("ready", "--json")), "a claimed item is no longer ready")
+        val again = cli("ready", "--claim", "--id", a, "--json")
+        assertEquals(0, again.code)
+        assertEquals("already claimed by agent:test", again.json["note"]!!.jsonPrimitive.content)
+        val other = cli("ready", "--claim", "--id", a, "--agent", "agent:other", "--json")
+        assertEquals(5, other.code, "someone else's claim is a conflict")
+        assertEquals("NOT_READY", other.json["error"]!!.jsonObject["code"]!!.jsonPrimitive.content)
+        assertEquals(b, cli("ready", "--claim", "--agent", "agent:other", "--json").json["item"]!!.jsonObject["id"]!!.jsonPrimitive.content)
+        assertEquals(64, cli("ready", "--agent", "x").code, "--agent needs --claim")
+        assertEquals(6, cli("mcp", "--transport", "http").code, "HTTP transport arrives with the web server")
+    }
+
+    @Test
     fun repeatedListingIsIdentical() {
         cli("init")
         repeat(12) { cli("new", "item $it", "-p", "P${it % 4}") }
@@ -233,6 +255,25 @@ class CliTest {
         assertEquals(3, r.code)
         assertEquals("LIMIT_INVALID", r.json["error"]!!.jsonObject["code"]!!.jsonPrimitive.content)
         assertEquals(0, cli("ready", "-n", "1").code)
+    }
+
+    @Test
+    fun setAndAppendTogetherAreRejected() {
+        cli("init")
+        val a = id(cli("new", "A", "--json"))
+        val r = cli("edit", a, "--section", "plan", "--set", "x", "--append", "y", "--json")
+        assertEquals(3, r.code)
+        assertEquals("SECTION_TEXT_CONFLICT", r.json["error"]!!.jsonObject["code"]!!.jsonPrimitive.content)
+        assertEquals(0, cli("edit", a, "--section", "plan", "--append", "y").code)
+    }
+
+    @Test
+    fun mcpRefusesToStartWithAMisspelledDenyList() {
+        cli("init")
+        val config = root / ".issuno" / "config.yml"
+        val text = fs.read(config) { readUtf8() }
+        fs.write(config) { writeUtf8(text + "mcp:\n  deny: [item_updat]\n") }
+        assertEquals(3, cli("mcp").code)
     }
 
     @Test

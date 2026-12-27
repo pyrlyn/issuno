@@ -28,6 +28,7 @@ kotlin {
             kotlin.srcDir(buildInfo)
             dependencies {
                 implementation(project(":issuno-core"))
+                implementation(project(":issuno-mcp"))
                 implementation(libs.clikt)
             }
         }

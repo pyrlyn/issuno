@@ -124,6 +124,19 @@ object JsonOut {
         put("items", JsonArray(items.map { summary(it, g) }))
     }
 
+    fun tags(g: Graph): JsonObject = buildJsonObject {
+        val counts = g.items.groupBy { it.tag ?: "main" }.mapValues { it.value.size }.entries.sortedBy { it.key }
+        put("schema", "issuno.tags/1")
+        putJsonArray("tags") { counts.forEach { (t, n) -> add(buildJsonObject { put("tag", t); put("count", n) }) } }
+    }
+
+    fun next(g: Graph): JsonObject = buildJsonObject {
+        val pick = g.next()
+        put("schema", "issuno.next/1")
+        put("item", pick?.let { summary(it.first, g) } ?: JsonNull)
+        put("reason", pick?.second)
+    }
+
     fun item(s: Summary, doc: ItemDoc, g: Graph, note: String? = null): JsonObject = buildJsonObject {
         put("schema", "issuno.item/1")
         note?.let { put("note", it) }

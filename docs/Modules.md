@@ -7,10 +7,10 @@ tags:
 
 # Modules
 
-The Gradle build ([settings.gradle.kts](../settings.gradle.kts)) has two Kotlin Multiplatform
-modules, both for the targets `macosArm64`, `linuxX64`, `linuxArm64` and `mingwX64`. The
-specification plans more modules ([[SPEC#4.14 Architecture on Kotlin/Native]]); the split into two
-is decision D4 in [[decisions-pending]]. How the parts work together is in [[Architecture]].
+The Gradle build ([settings.gradle.kts](../settings.gradle.kts)) has three Kotlin Multiplatform
+modules, all for the targets `macosArm64`, `linuxX64`, `linuxArm64` and `mingwX64`. The
+specification plans more modules ([[SPEC#4.14 Architecture on Kotlin/Native]]); the split is
+in decisions D4 and D15 in [[decisions-pending]]. How the parts work together is in [[Architecture]].
 
 ## issuno-core
 
@@ -73,9 +73,28 @@ repository; the `fetchSqlite` Gradle task downloads and verifies it ([[Build#SQL
 [issuno-core/src/commonTest/testdata/golden/](../issuno-core/src/commonTest/testdata/golden); the
 test task passes their location in `ISSUNO_TESTDATA`.
 
+## issuno-mcp
+
+Path: [issuno-mcp/](../issuno-mcp). The MCP server behind `issuno mcp`; its behavior is in [[mcp]]. Depends
+on `issuno-core`, the official Kotlin MCP SDK (`kotlin-sdk-server`), coroutines and kotlin-logging.
+The files are under
+[issuno-mcp/src/nativeMain/kotlin/issuno/mcp/](../issuno-mcp/src/nativeMain/kotlin/issuno/mcp).
+
+| File | Contents |
+|---|---|
+| `IssunoMcp.kt` | The server: options, tool listing and calls, resources and prompts |
+| `Tools.kt`, `Args.kt` | The tool definitions with their schemas, and reading of tool arguments |
+| `Policy.kt` | Permissions from `mcp.*` and `--read-only` |
+| `Roots.kt` | Which project a call may use |
+| `LineTransport.kt`, `Stdio.kt` | JSON-RPC lines in arrival order, and the stdin and stdout behind them |
+| `Guide.kt` | The generated text of `issuno://guide` |
+
+[McpTest.kt](../issuno-mcp/src/nativeTest/kotlin/issuno/mcp/McpTest.kt) runs the server in process.
+
 ## issuno-cli
 
-Path: [issuno-cli/](../issuno-cli). The `issuno` executable. Depends on `issuno-core` and Clikt.
+Path: [issuno-cli/](../issuno-cli). The `issuno` executable. Depends on `issuno-core`, `issuno-mcp`
+and Clikt.
 
 | File | Contents |
 |---|---|
@@ -93,6 +112,7 @@ platform and the bundled SQLite version.
 |---|---|
 | [scripts/e2e-smoke.sh](../scripts/e2e-smoke.sh) | Runs the init → new → edit → dep → ready → close slice against a built binary and checks exit codes |
 | [scripts/e2e-concurrency.sh](../scripts/e2e-concurrency.sh) | Runs parallel writers and readers against a built binary and checks ids, files, edits and exit codes |
+| [scripts/e2e-mcp.sh](../scripts/e2e-mcp.sh) | Runs an MCP session over stdio against a built binary and checks the answers |
 | [scripts/bench-gen.sh](../scripts/bench-gen.sh) | Writes a deterministic synthetic project with N items |
 | [scripts/bench.sh](../scripts/bench.sh) | Measures warm queries, cold reindex and peak memory on such projects; needs hyperfine and jq |
 | [ci/cue/gen.sh](../ci/cue/gen.sh) | Generates `ci.yml` and `ci-command.yml` in `.github/workflows/` from [ci/cue](../ci/cue); `check` fails on drift |

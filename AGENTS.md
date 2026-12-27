@@ -7,12 +7,13 @@ If an AGENTS.md or CLAUDE.md exists higher in the tree, follow it too; on confli
 Issuno is a task tracker for people and agents, written in Kotlin/Native and built as one binary
 with no JVM at runtime. Markdown files under `.issuno/` are the source of truth, and a disposable
 SQLite index serves queries. Phases M0–M2 of `SPEC.md` are implemented (CLI, file format, index,
-dependencies, readiness); the rest of the specification is planned. The repository tracks its own
+dependencies, readiness), and the first slice of M4 (MCP over stdio); the rest of the specification is planned. The repository tracks its own
 work in `.issuno/`.
 
 | Path | Role |
 | --- | --- |
 | `issuno-core/` | Model, file format, index, graph and use cases |
+| `issuno-mcp/` | The MCP server behind `issuno mcp` |
 | `issuno-cli/` | The `issuno` executable (Clikt commands) |
 | `ci/cue/`, `ci/cue/gen.sh` | Source and generator of `.github/workflows/` |
 | `SPEC.md`, `docs/` | Specification and documentation |
