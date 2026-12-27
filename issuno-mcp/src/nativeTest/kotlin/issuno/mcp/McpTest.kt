@@ -355,6 +355,8 @@ class McpTest {
         a.initialize()
         assertEquals("ROOT_NOT_APPROVED", a.err("item_list", args("projectRoot" to outside.toString())).str("code"))
         a.ok("item_list", args("projectRoot" to sub.toString()))
+        // Clients on Windows also write C:/x.
+        a.ok("item_list", args("projectRoot" to sub.toString().replace('\\', '/')))
         a.close()
 
         // With client roots, only they are approved, whatever directory the server started in.
@@ -409,7 +411,9 @@ class McpTest {
     fun rootPathsAndUris() {
         assertEquals("/a b/c".toPath(), Roots.parse("file:///a%20b/c", null))
         assertEquals("/x/y".toPath(), Roots.parse("file://localhost/x/y", null))
-        assertEquals("C:/w".toPath(), Roots.parse("file:///C:/w", null))
+        val drive = Roots.parse("file:///C:/w/x", null)
+        assertEquals("C:\\w\\x".toPath(), drive)
+        assertTrue(drive!!.isAbsolute, "a drive letter in a URI is a root")
         assertEquals("/base/rel".toPath(), Roots.parse("rel", "/base".toPath()))
         assertEquals("/ü".toPath(), Roots.parse("file:///%C3%BC", null))
         assertNull(Roots.parse("file://other-host/x", null))

@@ -61,7 +61,8 @@ class Roots(private val fs: FileSystem, private val startDir: Path) {
         fun parse(text: String, base: Path?): Path? {
             val t = text.trim()
             if (t.isEmpty()) return null
-            val raw = if (t.startsWith("file:", ignoreCase = true)) {
+            val isUri = t.startsWith("file:", ignoreCase = true)
+            val raw = if (isUri) {
                 var rest = t.substring(5)
                 if (rest.startsWith("//")) {
                     rest = rest.substring(2)
@@ -74,7 +75,9 @@ class Roots(private val fs: FileSystem, private val startDir: Path) {
                 // file:///C:/x on Windows is the path C:/x.
                 if (Regex("^/[A-Za-z]:").containsMatchIn(decoded)) decoded.substring(1) else decoded
             } else if (Regex("^[A-Za-z][A-Za-z0-9+.-]+://").containsMatchIn(t)) return null else t
-            val p = raw.toPath()
+            // okio takes a drive letter for a root only before a backslash; "C:/x" would be a relative path.
+            val drive = (isUri || Platform.isWindows) && Regex("^[A-Za-z]:/").containsMatchIn(raw)
+            val p = (if (drive) raw.replace('/', '\\') else raw).toPath()
             return if (p.isAbsolute || base == null) p else base / p
         }
 

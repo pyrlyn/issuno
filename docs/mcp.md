@@ -51,7 +51,7 @@ request that waits on the client (for example for its roots) does not block them
 
 Each tool takes an optional `projectRoot` (a path or `file://` URI). The project is found in this order:
 
-1. `projectRoot` of the call (relative paths resolve against the first approved root);
+1. `projectRoot` of the call (relative paths resolve against the first approved root; on Windows both `C:\x` and `C:/x` are absolute);
 2. the client's `roots`, when it declares the capability (the first root);
 3. the start directory (`--root`, `ISSUNO_ROOT`, the current directory);
 
