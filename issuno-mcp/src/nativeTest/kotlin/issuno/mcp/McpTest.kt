@@ -91,24 +91,34 @@ class McpTest {
             return awaitResponse(myId)
         }
 
+        /** Reads one message: answers `roots/list`, records a notification, returns a response. */
+        private suspend fun receive(): JsonObject? {
+            val line = outbox.receive()
+            lines += line
+            val msg = Json.parseToJsonElement(line).jsonObject
+            val method = msg["method"]?.jsonPrimitive?.content
+            when {
+                method == "roots/list" -> send(buildJsonObject {
+                    put("jsonrpc", "2.0"); put("id", msg["id"]!!)
+                    putJsonObject("result") { put("roots", buildJsonArray { roots.orEmpty().forEach { add(buildJsonObject { put("uri", it) }) } }) }
+                })
+                method != null && msg["id"] == null -> notifications += method
+                else -> return msg
+            }
+            return null
+        }
+
         fun awaitResponse(want: Int): JsonObject = runBlocking {
             withTimeout(30.seconds) {
-                while (true) {
-                    val line = outbox.receive()
-                    lines += line
-                    val msg = Json.parseToJsonElement(line).jsonObject
-                    val method = msg["method"]?.jsonPrimitive?.content
-                    when {
-                        method == "roots/list" -> send(buildJsonObject {
-                            put("jsonrpc", "2.0"); put("id", msg["id"]!!)
-                            putJsonObject("result") { put("roots", buildJsonArray { roots.orEmpty().forEach { add(buildJsonObject { put("uri", it) }) } }) }
-                        })
-                        method != null && msg["id"] == null -> notifications += method
-                        msg["id"]?.jsonPrimitive?.int == want -> return@withTimeout msg
-                    }
-                }
-                @Suppress("UNREACHABLE_CODE") error("unreachable")
+                var response: JsonObject? = null
+                while (response == null) response = receive()?.takeIf { it["id"]?.jsonPrimitive?.int == want }
+                response
             }
+        }
+
+        /** The SDK sends `list_changed` from a job of its own, so it can come after later responses. */
+        fun awaitNotification(method: String) = runBlocking {
+            withTimeout(30.seconds) { while (method !in notifications) receive() }
         }
 
         fun notify(method: String) = send(buildJsonObject { put("jsonrpc", "2.0"); put("method", method) })
@@ -223,7 +233,7 @@ class McpTest {
         assertEquals("true", enabled.str("listed"))
         assertTrue(enabled["input_schema"]!!.jsonObject["properties"]!!.jsonObject.containsKey("text"))
         assertTrue("note_add" in c.tools())
-        assertTrue("notifications/tools/list_changed" in c.notifications, "client is told the list changed: ${c.notifications}")
+        c.awaitNotification("notifications/tools/list_changed")
         assertEquals("TOOL_UNKNOWN", c.err(IssunoMcp.DISCOVER, args("names" to listOf("frobnicate"))).str("code"))
         c.close()
     }
