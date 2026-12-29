@@ -41,3 +41,7 @@ under `.issuno/`; a disposable SQLite index serves queries. This page maps every
 - [README](../README.md): short introduction with build commands.
 - [AGENTS.md](../AGENTS.md): rules for working in this repository.
 - [.issuno/](../.issuno): the repository's own work items, tracked with Issuno itself.
+
+## Review notes
+
+- [[2026-12-27-review-notes|Review notes (Dec 27)]]: remarks from the review of Dec 27, 2026.
