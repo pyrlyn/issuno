@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo.svg" alt="issuno logo" width="96" height="96">
+  </picture>
+</p>
+
 # Issuno
 
 Issuno is a unified task tracker for agents, written in Kotlin/Native. It brings together the
