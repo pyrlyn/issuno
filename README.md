@@ -1,7 +1,7 @@
 > [!WARNING]
 > **In development.** This project has no stable release yet.
 
-# Issuno
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg"><img src="assets/logo.svg" width="32" height="32" align="absmiddle" alt=""></picture> Issuno</h1>
 
 Issuno is a unified task tracker for agents, written in Kotlin/Native. It brings together the
 capabilities of CCPM, Backlog.md, Beads, Task Master and groma.md. See [SPEC.md](SPEC.md).
