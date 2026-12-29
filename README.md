@@ -1,3 +1,6 @@
+> [!WARNING]
+> **In development.** This project has no stable release yet.
+
 # Issuno
 
 Issuno is a unified task tracker for agents, written in Kotlin/Native. It brings together the
