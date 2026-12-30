@@ -38,7 +38,7 @@ outcomes() {
     c=$(cat "$1/$i.code")
     if [ "$c" = 0 ]; then echo "$i"
     elif [ "$c" = 5 ] && grep -q LOCK_TIMEOUT "$1/$i.out"; then :
-    else fail "$1 run $i exited $c: $(head -c 300 "$1/$i.out")"
+    else fail "$1 run $i exited $c: $(head -c 1000 "$1/$i.out")"
     fi
     i=$((i + 1))
   done
@@ -124,7 +124,7 @@ while [ "$i" -le "$P" ]; do
         ac) done_ac=$((done_ac + 1)); printf "%s\n" "$show" | grep -q "\"criterion $i\"" || { lost=$((lost + 1)); echo "  lost criterion $i"; } ;;
       esac
     elif [ "$c" = 5 ] && grep -q LOCK_TIMEOUT "$WORK/edit-$op-$i"; then :
-    else fail "edit $op $i exited $c: $(head -c 300 "$WORK/edit-$op-$i")"
+    else fail "edit $op $i exited $c: $(head -c 1000 "$WORK/edit-$op-$i")"
     fi
   done
   i=$((i + 1))
