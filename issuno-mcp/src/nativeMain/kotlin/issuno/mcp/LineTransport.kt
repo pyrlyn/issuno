@@ -14,6 +14,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
@@ -31,6 +32,9 @@ import kotlinx.serialization.json.JsonElement
  *   handler that asks the client something (`roots/list`) is answered while its request is pending.
  * - **Completeness.** On end of input every request already read is answered before the transport
  *   closes; the SDK transport closes its output at EOF and drops answers still in flight.
+ *
+ * The SDK connects a transport before it has registered the session it belongs to, so [start] only
+ * prepares; reading begins with [listen], once the session is complete ([IssunoMcp.serve]).
  *
  * Only this class writes to [writeLine], and only protocol messages, so stdout stays clean (SPEC 4.20).
  * [readLine] blocks; it runs on [readDispatcher].
@@ -51,13 +55,17 @@ class LineTransport(
     private val queued = mutableListOf<RequestId>()
     private val queueLock = Mutex()
     private var pending: Pair<RequestId, CompletableDeferred<Unit>>? = null
-    private var job: Job? = null
+    private var scope: CoroutineScope? = null
     private var closed = false
 
     override suspend fun start() {
-        check(job == null) { "LineTransport already started" }
-        val scope = CoroutineScope(currentCoroutineContext() + Job(currentCoroutineContext()[Job]))
-        job = scope.coroutineContext[Job]
+        check(scope == null) { "LineTransport already started" }
+        scope = CoroutineScope(currentCoroutineContext() + Job(currentCoroutineContext()[Job]))
+    }
+
+    /** Begins to read and answer. Call it once, after [start]. */
+    fun listen() {
+        val scope = checkNotNull(scope) { "LineTransport not started" }
         scope.launch { readLoop() }
         scope.launch { dispatchLoop() }
     }
@@ -131,6 +139,6 @@ class LineTransport(
         requests.close()
         pending?.second?.complete(Unit)
         invokeOnCloseCallback()
-        job?.cancel()
+        scope?.cancel()
     }
 }
