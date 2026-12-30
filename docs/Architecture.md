@@ -106,7 +106,8 @@ The lock is held from the graph snapshot through the write, so two local process
 the same hash, counter or subtask id.
 
 The lock file is created atomically: `fopen(path, "wx")` on POSIX targets and `CreateFileW` with
-`CREATE_NEW` on Windows. The rename is `atomicMove` on POSIX and `MoveFileExW` with
+`CREATE_NEW` on Windows. While the delete of a released lock is still pending, Windows answers
+"access denied"; the create retries for about 200 ms before it reports `LOCK_UNAVAILABLE`. The rename is `atomicMove` on POSIX and `MoveFileExW` with
 `MOVEFILE_REPLACE_EXISTING` on Windows.
 
 > [!warning]
