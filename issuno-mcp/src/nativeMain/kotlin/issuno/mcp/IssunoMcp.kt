@@ -3,7 +3,6 @@ package issuno.mcp
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.modelcontextprotocol.kotlin.sdk.server.ServerOptions
 import io.modelcontextprotocol.kotlin.sdk.server.ClientConnection
-import io.modelcontextprotocol.kotlin.sdk.shared.Transport
 import io.modelcontextprotocol.kotlin.sdk.types.CallToolResult
 import io.modelcontextprotocol.kotlin.sdk.types.GetPromptResult
 import io.modelcontextprotocol.kotlin.sdk.types.Implementation
@@ -74,8 +73,7 @@ class IssunoMcp(
     /** Stand-in URI to the text the client sent, for the last roots answer ([admitRoots]). */
     private var renamedRoots: Map<String, String> = emptyMap()
 
-    // Taken from the initialize request as the transport reads it. The SDK session would also know them,
-    // but only once createSession() returns, and by then the first calls may already be running.
+    // Taken from the initialize request as the transport reads it, so that no call needs the SDK session.
     private var clientName: String? = null
     private var clientHasRoots = false
 
@@ -103,10 +101,14 @@ class IssunoMcp(
         ?.let { root -> Workspace(fs, root).use { it.config.mcp } }
 
     /** Connects [transport] and suspends until it closes (end of input). */
-    suspend fun serve(transport: Transport) {
+    suspend fun serve(transport: LineTransport) {
         val closed = CompletableDeferred<Unit>()
         transport.onClose { closed.complete(Unit) }
+        // createSession() subscribes the session to list changes only after it has connected the transport.
+        // A client served before that could miss tools/list_changed, and one that also left before that
+        // would keep server.close() waiting for a session that nothing ends.
         server.createSession(transport)
+        transport.listen()
         closed.await()
         server.close()
     }

@@ -14,7 +14,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -39,6 +41,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
@@ -505,6 +508,21 @@ class McpTest {
         assertEquals(listOf("First", "Third"), ws().use { it.graph().items.map { i -> i.title } }.sorted())
         assertTrue(c.lines.none { Json.parseToJsonElement(it).jsonObject["id"]?.jsonPrimitive?.content == "301" }, "a cancelled request gets no response")
         c.close()
+    }
+
+    /** A client served earlier could miss `tools/list_changed`, or leave a session that nothing ends. */
+    @Test
+    fun nothingIsReadBeforeTheSessionIsComplete() {
+        init()
+        val mcp = server()
+        val reads = Channel<Unit>(Channel.UNLIMITED)
+        val transport = LineTransport({ reads.trySend(Unit); null }, {}, Dispatchers.IO)
+        var early: Unit? = null
+        // The SDK calls this at the end of createSession(), when the session is registered and subscribed.
+        mcp.server.onConnect { early = runBlocking { withTimeoutOrNull(200.milliseconds) { reads.receive() } } }
+        runBlocking { withTimeout(30.seconds) { withContext(Dispatchers.Default) { mcp.serve(transport) } } }
+        assertNull(early, "a line was read before the session was complete")
+        assertTrue(reads.tryReceive().isSuccess, "the transport reads once the session is complete")
     }
 
     @Test
