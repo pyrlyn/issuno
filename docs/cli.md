@@ -50,6 +50,7 @@ Environment: `ISSUNO_ACTOR` overrides the actor (otherwise `git config user.name
 | `search TEXT` | FTS5 search over titles and bodies. Words are matched literally; FTS operators in the input have no effect. |
 | `graph [-f text\|dot\|mermaid]` | Dependency and parent edges. |
 | `tag list` / `reindex` | Tag counts / rebuild the SQLite index from the files. |
+| `agents install [claude\|codex]… [--yes]` | Connects coding agents: shows the instruction block and the MCP entry it would add, and writes them only with `--yes`. Exit 2 when there is nothing to change. See [[mcp#Connecting an agent]]. |
 | `mcp [--tier core\|standard\|all] [--read-only] [--transport stdio]` | MCP server over stdio until stdin ends. See [[mcp]]. `--transport http` exits 6 (comes with `issuno web`, M6). |
 
 ## Readiness
@@ -92,6 +93,7 @@ fields are only added.
 | `issuno.graph/1` | `graph` | `{schema, format, text}` |
 | `issuno.init/1` | `init` | `{schema, root, already_initialized, created: [path]}` |
 | `issuno.tags/1`, `issuno.reindex/1` | `tag list`, `reindex` | `{schema, tags: [{tag, count}]}` / `{schema, items, errors}` |
+| `issuno.agents-install/1` | `agents install` | `{schema, applied, files: [{path, action: create \| update \| unchanged \| kept, removed: [line], added: [line]}]}` |
 | `issuno.board/1` | MCP resource `issuno://board` | `{schema, columns: [{category, statuses, count, items?}]}` |
 | `issuno.discover/1` | MCP tool `issuno_discover` | `{schema, tier, tools: [{name, tier, title, description, read_only, listed, permitted, input_schema?}]}` |
 | `issuno.error/1` | any failure with `--json`; failed MCP tool calls | `{schema, error: {code, exit, message, hint?, details?}}` |

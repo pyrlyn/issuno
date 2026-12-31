@@ -28,13 +28,16 @@ implemented, and the version in [gradle.properties](../gradle.properties) is `0.
   item that cannot start.
 - Stable machine output (`--json`) with versioned schemas and fixed exit codes.
 
+`issuno mcp` serves the project to coding agents, and `issuno agents install` connects Claude Code and
+Codex to it. See [[mcp]].
+
 The commands and their contract are in [[cli]]. A short walk-through is in [[Usage]].
 
 ## What is planned
 
 Everything else in the specification is planned and not in the code yet: the op-log and merge
-driver, claims across worktrees (M3), the MCP server (M4), the TUI (M5), the web UI (M6), GitHub
-sync (M7), planning and agent workflows (M8), the optional AI layer (M9), formulas and gates
+driver, claims across worktrees (M3), the rest of the MCP server (M4), the TUI (M5), the web UI (M6),
+GitHub sync (M7), planning and agent workflows (M8), the optional AI layer (M9), formulas and gates
 (M10), the architecture map (M11), import from other trackers (M12) and the 1.0 release (M13).
 [[requirements-matrix]] tracks each requirement group with its accepting test and status.
 

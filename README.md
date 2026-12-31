@@ -25,7 +25,9 @@ issuno list --json                                # stable machine output
 
 The command reference, JSON schemas, exit codes and the exact readiness rules are in [docs/cli.md](docs/cli.md).
 
-Agents can use Issuno through MCP over stdio: register the command `issuno mcp` with your client.
+Agents can use Issuno through MCP over stdio. `issuno agents install` shows the instructions and the MCP
+entry it would add for Claude Code and Codex, and `--yes` writes them. For another client, register the
+command `issuno mcp`.
 Tools, resources, prompts, permissions and root rules are in [docs/mcp.md](docs/mcp.md).
 
 ## Build
