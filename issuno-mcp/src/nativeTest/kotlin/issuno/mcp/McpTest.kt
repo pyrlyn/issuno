@@ -41,6 +41,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -115,6 +116,15 @@ class McpTest {
             withTimeout(30.seconds) {
                 var response: JsonObject? = null
                 while (response == null) response = receive()?.takeIf { it["id"]?.jsonPrimitive?.int == want }
+                response
+            }
+        }
+
+        /** The first response that arrives within [wait], or null. */
+        fun poll(wait: Duration): JsonObject? = runBlocking {
+            withTimeoutOrNull(wait) {
+                var response: JsonObject? = null
+                while (response == null) response = receive()
                 response
             }
         }
@@ -490,6 +500,18 @@ class McpTest {
     }
 
     @Test
+    fun readyRefusesArgumentsThatDoNotGoTogether() {
+        init()
+        ws().use { it.create(NewItem("One")) }
+        val c = Client(server())
+        c.initialize()
+        for (limit in listOf(0, 1)) assertEquals("ARGUMENT_INVALID", c.err("ready", args("claim" to true, "limit" to limit)).str("code"), "limit $limit with claim")
+        assertEquals("ARGUMENT_INVALID", c.err("ready", args("id" to "is-1")).str("code"), "id without claim")
+        assertEquals(listOf("is-1"), c.ok("ready", args("limit" to 1)).ids(), "nothing was claimed")
+        c.close()
+    }
+
+    @Test
     fun aRequestCancelledWhileItWaitsNeverRuns() {
         init()
         // The first call waits for the client's roots, which are answered only in awaitResponse, after the
@@ -507,6 +529,33 @@ class McpTest {
         c.awaitResponse(302)
         assertEquals(listOf("First", "Third"), ws().use { it.graph().items.map { i -> i.title } }.sorted())
         assertTrue(c.lines.none { Json.parseToJsonElement(it).jsonObject["id"]?.jsonPrimitive?.content == "301" }, "a cancelled request gets no response")
+        c.close()
+    }
+
+    @Test
+    fun theNextRequestWaitsUntilACancelledOneHasStopped() {
+        init()
+        val entered = Channel<Unit>(Channel.UNLIMITED)
+        val release = Channel<Unit>(1)
+        var calls = 0
+        // The first request asks for the roots, so its handler goes on outside the dispatch loop. There the
+        // first read of the clock holds it in code that cannot be cancelled.
+        val clock = { if (calls++ == 0) runBlocking { entered.send(Unit); release.receive() }; now }
+        val c = Client(IssunoMcp(fs, root, "test", clock = clock, env = { null }, fallbackActor = { "agent:fallback" }), listOf(fileUri(root)))
+        c.initialize()
+        fun list(id: Int) = c.send(buildJsonObject {
+            put("jsonrpc", "2.0"); put("id", id); put("method", "tools/call")
+            putJsonObject("params") { put("name", "item_list"); put("arguments", args()) }
+        })
+        list(400)
+        assertNull(c.poll(500.milliseconds), "only the roots are asked for") // answers roots/list
+        runBlocking { withTimeout(10.seconds) { entered.receive() } }
+        c.send(buildJsonObject { put("jsonrpc", "2.0"); put("method", "notifications/cancelled"); putJsonObject("params") { put("requestId", 400) } })
+        list(401)
+        assertNull(c.poll(500.milliseconds), "the next request ran while the cancelled handler was still running")
+        release.trySend(Unit)
+        c.awaitResponse(401)
+        assertTrue(c.lines.none { Json.parseToJsonElement(it).jsonObject["id"]?.jsonPrimitive?.content == "400" }, "a cancelled request gets no response")
         c.close()
     }
 

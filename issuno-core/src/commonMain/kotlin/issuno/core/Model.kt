@@ -1,5 +1,7 @@
 package issuno.core
 
+import kotlin.time.Instant
+
 /** Fixed classes that configurable statuses belong to (SPEC 4.4). `ready` is computed, never a status. */
 enum class Category(val wire: String) {
     BACKLOG("backlog"), ACTIVE("active"), REVIEW("review"), BLOCKED("blocked"),
@@ -116,12 +118,19 @@ data class Summary(
     val created: String?,
     val updated: String?,
     val draft: Boolean,
-)
+) {
+    /**
+     * [created] and [updated] as moments, for ordering: files are also edited by hand, and text puts
+     * `09:00+02:00` after `08:00Z`. Null when absent or not RFC 3339 (`validate` reports the latter).
+     */
+    val createdAt: Instant? by lazy(LazyThreadSafetyMode.NONE) { created?.let(Graph::parseTime) }
+    val updatedAt: Instant? by lazy(LazyThreadSafetyMode.NONE) { updated?.let(Graph::parseTime) }
+}
 
 /** Default ordering everywhere: priority, then creation time, then id. Stable across runs. */
 val SUMMARY_ORDER: Comparator<Summary> = compareBy<Summary>(
     { PRIORITIES.indexOf(it.priority).let { p -> if (p < 0) PRIORITIES.size else p } },
-    { it.created ?: "￿" },
+    { it.createdAt ?: Instant.DISTANT_FUTURE },
     { it.id },
 )
 

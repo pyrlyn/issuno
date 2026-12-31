@@ -80,6 +80,26 @@ class GraphTest {
     }
 
     @Test
+    fun timestampsAreOrderedByTimeNotByText() {
+        // As text: is-half < is-utc, and is-offset (an hour before is-early) comes last.
+        val g = Graph(
+            listOf(
+                s("is-utc", created = "2026-12-13T10:00:00Z"),
+                s("is-half", created = "2026-12-13T10:00:00.5Z"),
+                s("is-early", created = "2026-12-13T08:00:00Z"),
+                s("is-offset", created = "2026-12-13T09:00:00+02:00"),
+                s("is-bad", created = "yesterday"),
+            ).map { it.copy(updated = it.created) },
+            cfg, now,
+        )
+        val byTime = listOf("is-offset", "is-early", "is-utc", "is-half")
+        assertEquals(byTime + "is-bad", g.ready().map { it.id }, "an unreadable time sorts last, like a missing one")
+        assertEquals(byTime + "is-bad", g.query(ItemQuery()).map { it.id })
+        assertEquals(listOf("is-bad") + byTime, g.query(ItemQuery(sort = "created")).map { it.id })
+        assertEquals(byTime.reversed() + "is-bad", g.query(ItemQuery(sort = "updated")).map { it.id })
+    }
+
+    @Test
     fun parentChildRules() {
         val g = Graph(listOf(
             s("is-e"), s("is-e.1", parent = "is-e"), s("is-e.2", parent = "is-e", status = "done"),

@@ -95,6 +95,21 @@ class CliTest {
     }
 
     @Test
+    fun emptyNotesAndCommentsAreRefused() {
+        cli("init")
+        val a = id(cli("new", "Task", "--json"))
+        for ((command, code) in listOf("note" to "NOTE_EMPTY", "comment" to "COMMENT_EMPTY")) {
+            for (text in listOf("", " \n ")) {
+                val r = cli(command, a, text, "--json")
+                assertEquals(3, r.code, "$command '$text'")
+                assertEquals(code, r.json["error"]!!.jsonObject["code"]!!.jsonPrimitive.content)
+            }
+        }
+        val item = cli("show", a, "--json").json["item"]!!.jsonObject
+        assertTrue("notes" !in item["sections"]!!.jsonObject, "nothing was written")
+    }
+
+    @Test
     fun readyClaimTakesTheBestItemOnce() {
         cli("init")
         assertEquals(2, cli("ready", "--claim").code, "nothing to claim -> nothing to do")
