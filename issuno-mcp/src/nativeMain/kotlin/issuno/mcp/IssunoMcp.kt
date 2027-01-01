@@ -30,6 +30,10 @@ import issuno.core.Workspace
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -72,6 +76,8 @@ class IssunoMcp(
     private var rootsFresh = false
     /** Stand-in URI to the text the client sent, for the last roots answer ([admitRoots]). */
     private var renamedRoots: Map<String, String> = emptyMap()
+
+    private val handling = Mutex()
 
     // Taken from the initialize request as the transport reads it, so that no call needs the SDK session.
     private var clientName: String? = null
@@ -200,8 +206,18 @@ class IssunoMcp(
         }
     }
 
+    /**
+     * Runs one request that reads or changes a project. A cancelled request gets no answer, so the transport
+     * goes on to the next one at once; the lock makes that one wait until the cancelled handler has stopped.
+     */
+    private suspend fun <T> oneAtATime(block: suspend () -> T): T = handling.withLock {
+        // An uncontended lock does not look at cancellation: a request cancelled before this point must not run.
+        currentCoroutineContext().ensureActive()
+        block()
+    }
+
     private suspend fun result(block: suspend () -> JsonObject): CallToolResult = try {
-        val doc = block()
+        val doc = oneAtATime(block)
         CallToolResult(listOf(TextContent(JsonOut.encode(doc))), structuredContent = doc)
     } catch (e: CancellationException) {
         throw e
@@ -300,10 +316,12 @@ class IssunoMcp(
         try {
             val t = IssunoTools.byName.getValue(tool)
             policy.denial(t, null)?.let { throw it }
-            val root = roots.resolve(null, clientRoots(conn))
-            val doc = Workspace(fs, root, clock = clock).use { ws ->
-                policy.denial(t, null, ws.config.mcp)?.let { throw it }
-                build(ws)
+            val doc = oneAtATime {
+                val root = roots.resolve(null, clientRoots(conn))
+                Workspace(fs, root, clock = clock).use { ws ->
+                    policy.denial(t, null, ws.config.mcp)?.let { throw it }
+                    build(ws)
+                }
             }
             return ReadResourceResult(listOf(TextResourceContents(JsonOut.encode(doc), uri, "application/json")))
         } catch (e: CancellationException) {
