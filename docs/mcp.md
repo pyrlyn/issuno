@@ -45,7 +45,8 @@ logging, go to stderr. On Windows the C runtime ends lines with CRLF; JSON parse
 **Order and completeness.** Requests are handled one at a time, in arrival order, so a client that pipes
 "claim, then note" gets exactly that. When stdin ends, every request already read is answered before the
 process exits with code 0. Responses and notifications from the client are processed at once, so a
-request that waits on the client (for example for its roots) does not block them.
+request that waits on the client (for example for its roots) does not block them. A cancelled request gets
+no answer. The next one starts only when the cancelled handler has stopped, so the order holds there too.
 
 ## Projects and roots
 
@@ -113,7 +114,8 @@ one name is not permitted, none is enabled.
 and adds the agent to its assignees, so two agents never claim the same item. It returns the item
 (`issuno.item/1`), or an empty `issuno.ready/1` when nothing is ready. Repeating a claim you hold returns the
 item with `note: "already claimed by <agent>"`. Claiming an item that is not ready fails with `NOT_READY`
-(exit class 5). The details name the readiness reasons.
+(exit class 5). The details name the readiness reasons. A claim takes one item, so `limit` together with
+`claim: true` is refused with `ARGUMENT_INVALID`.
 
 The CLI has the same operation: `issuno ready --claim [--id ID] [--agent A]`.
 

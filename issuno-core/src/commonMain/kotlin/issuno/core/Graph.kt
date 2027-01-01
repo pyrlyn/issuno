@@ -167,8 +167,8 @@ class Graph(val items: List<Summary>, val config: Config, val now: Instant, val 
                 (!q.blocked || readiness(s).blocked)
         }
         return when (q.sort) {
-            "created" -> hits.sortedWith(compareBy<Summary>({ it.created ?: "" }, { it.id }))
-            "updated" -> hits.sortedWith(compareByDescending<Summary> { it.updated ?: "" }.thenBy { it.id })
+            "created" -> hits.sortedWith(compareBy<Summary>({ it.createdAt }, { it.id }))
+            "updated" -> hits.sortedWith(compareByDescending<Summary> { it.updatedAt }.thenBy { it.id })
             "id" -> hits.sortedBy { it.id }
             else -> hits.sortedWith(SUMMARY_ORDER)
         }

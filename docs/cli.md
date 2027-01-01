@@ -41,7 +41,7 @@ Environment: `ISSUNO_ACTOR` overrides the actor (otherwise `git config user.name
 | `close ID [--reason R]` | First status of category `done`. Refused (exit 6) while children are open. Idempotent. |
 | `reopen ID` | Back to `default_status`. Clears `close_reason`. Idempotent. |
 | `ac add ID TEXT` / `ac check\|uncheck\|rm ID N…` | Numbered criteria. Numbers never change, and removing one does not renumber the rest. |
-| `comment ID TEXT` / `note ID TEXT` | Adds a comment (a `### <time> · <actor>` block) or a timestamped note line. |
+| `comment ID TEXT` / `note ID TEXT` | Adds a comment (a `### <time> · <actor>` block) or a timestamped note line. Blank text is refused (exit 3, `COMMENT_EMPTY` or `NOTE_EMPTY`). |
 | `dep add ID TARGET [--type T]` | Records that ID waits for TARGET (for blocking types). Refused (exit 3) if it would close a cycle. |
 | `dep rm ID TARGET [--type T]` / `dep tree ID` | Removes a dependency / prints the upstream tree, a text alternative to the graph. |
 | `ready [-n N]` / `next` / `blocked` | See [[#Readiness]]. Exit 2 when the list is empty. |
@@ -74,6 +74,8 @@ So an active item that waits for an open dependency is not ready and is blocked.
 blockers is neither. `blocked` lists items with at least one blocking reason. `next` returns the first item of `ready`.
 
 **Ordering** everywhere: priority (P0 first), then `created`, then id. The same files always give the same order.
+Timestamps are compared as moments, so an offset or a fraction of a second in a file edited by hand sorts
+correctly. An item whose `created` is missing or not RFC 3339 comes after the others of its priority.
 
 `conflicts-with`, `related`, `discovered-from`, `replies-to`, `duplicates`, `supersedes` and `follow-up` never block.
 

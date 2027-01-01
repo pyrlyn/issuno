@@ -30,6 +30,8 @@ import kotlinx.serialization.json.JsonElement
  * - **Order.** Requests are handled one at a time, in arrival order: an agent that pipes "claim, then
  *   note" gets exactly that. Responses and notifications from the client are delivered at once, so a
  *   handler that asks the client something (`roots/list`) is answered while its request is pending.
+ *   A cancelled request gets no answer, so the next one is dispatched at once; [IssunoMcp] keeps it
+ *   waiting until the cancelled handler has stopped.
  * - **Completeness.** On end of input every request already read is answered before the transport
  *   closes; the SDK transport closes its output at EOF and drops answers still in flight.
  *
@@ -88,10 +90,11 @@ class LineTransport(
                         requests.send(msg)
                     }
                     is JSONRPCNotification -> {
-                        if (msg.method == "notifications/cancelled") cancelled(msg.params)?.let { id ->
-                            if (!queueLock.withLock { queued.remove(id) }) finish(id)
-                        }
+                        val cancelled = if (msg.method == "notifications/cancelled") cancelled(msg.params) else null
+                        val waiting = cancelled != null && queueLock.withLock { queued.remove(cancelled) }
+                        // The SDK cancels the handler first; only then may the next request start.
                         _onMessage(msg)
+                        if (cancelled != null && !waiting) finish(cancelled)
                     }
                     else -> _onMessage(msg)
                 }

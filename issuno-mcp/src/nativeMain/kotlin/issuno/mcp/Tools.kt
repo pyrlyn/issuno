@@ -180,6 +180,7 @@ object IssunoTools {
                 val g = c.ws.graph()
                 limited("issuno.ready/1", g.ready(), g, a)
             } else {
+                if (a.has("limit")) throw Args.usage("ARGUMENT_INVALID", "ready: limit cannot be combined with claim=true, which takes one item")
                 val claimed = c.ws.claim(a.strOrNull("id"), a.strOrNull("agent") ?: c.actor)
                 claimed?.let(::changed) ?: JsonOut.list("issuno.ready/1", emptyList(), c.ws.graph())
             }

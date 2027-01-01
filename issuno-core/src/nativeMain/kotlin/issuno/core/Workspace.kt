@@ -392,6 +392,7 @@ class Workspace(
     }
 
     fun note(ref: String, text: String): Changed = mutate(ref) { doc, _ ->
+        if (text.isBlank()) invalid("NOTE_EMPTY", "note text must not be empty")
         val entry = "- ${clock().rfc3339()} $actor — ${indentContinuation(text.trim())}"
         val before = doc.section(ItemDoc.SEC_NOTES)
         doc.setSection(ItemDoc.SEC_NOTES, listOfNotNull(before?.takeIf { it.isNotEmpty() }, entry).joinToString("\n"))
