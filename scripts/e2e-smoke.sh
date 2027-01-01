@@ -40,6 +40,10 @@ expect 0 "blocked again after reopen" -- "$BIN" blocked
 expect 0 "validate" -- "$BIN" validate
 expect 4 "unknown id" -- "$BIN" show is-nope
 expect 64 "unknown command" -- "$BIN" frobnicate
+expect 0 "agents install shows a preview" -- "$BIN" agents install
+if [ -e AGENTS.md ]; then echo "FAIL the preview wrote AGENTS.md"; fails=$((fails+1)); fi
+expect 0 "agents install writes with --yes" -- "$BIN" agents install --yes
+expect 2 "agents install has nothing left to do" -- "$BIN" agents install --yes
 expect 0 "reindex" -- "$BIN" reindex
 expect 0 "search" -- "$BIN" search schema
 if [ "$fails" -ne 0 ]; then echo "$fails check(s) failed"; exit 1; fi

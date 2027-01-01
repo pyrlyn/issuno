@@ -422,6 +422,49 @@ class McpCmd : Cmd("mcp", "Serve the MCP protocol over stdio until stdin ends (d
     }
 }
 
+class AgentsCmd : NoOpCliktCommand(name = "agents") {
+    override fun help(context: Context) = "Connect coding agents to this project."
+}
+
+class AgentsInstallCmd : Cmd("install", "Preview or write the instruction block and the MCP entry for coding agents (docs/mcp.md). Writes only with --yes.") {
+    private val agents by argument(help = "Agents to connect (default: all)").choice(Agent.entries.associateBy { it.wire }).multiple()
+    private val yes by option("--yes", "-y", help = "Write the files; without it they are only shown").flag()
+
+    override fun run() {
+        val w = ws
+        val changes = AgentsInstall(state.fs, w.root).plan(agents.ifEmpty { Agent.entries })
+        val writes = changes.filter { it.writes }
+        if (yes) writes.forEach { w.atomicWrite(it.target, it.after) }
+        emit(buildJsonObject {
+            put("schema", "issuno.agents-install/1")
+            put("applied", yes && writes.isNotEmpty())
+            putJsonArray("files") {
+                changes.forEach { c ->
+                    val (removed, added) = c.diff()
+                    add(buildJsonObject {
+                        put("path", c.path)
+                        put("action", c.action.wire)
+                        putJsonArray("removed") { removed.forEach { add(JsonPrimitive(it)) } }
+                        putJsonArray("added") { added.forEach { add(JsonPrimitive(it)) } }
+                    })
+                }
+            }
+        }) { human(changes, writes.isNotEmpty()) }
+        if (writes.isEmpty()) exit(Exit.NOTHING)
+    }
+
+    private fun human(changes: List<AgentsInstall.Change>, any: Boolean): String = buildString {
+        changes.forEach { c ->
+            appendLine("${c.action.wire} ${c.path}")
+            if (c.writes && !yes) c.diff().let { (removed, added) ->
+                removed.forEach { appendLine("- $it".trimEnd()) }
+                added.forEach { appendLine("+ $it".trimEnd()) }
+            }
+        }
+        append(if (!any) "nothing to change" else if (yes) "written" else "nothing written yet: run again with --yes to write these files")
+    }
+}
+
 class ReindexCmd : Cmd("reindex", "Delete and rebuild the SQLite index from the files.") {
     override fun run() {
         val w = ws

@@ -27,7 +27,7 @@ clients that read `.mcp.json`:
 { "mcpServers": { "issuno": { "command": "issuno", "args": ["mcp"] } } }
 ```
 
-`agents install` will write these entries for Claude Code and Codex. It is not built yet.
+`issuno agents install` writes this entry and the one for Codex: see [[#Connecting an agent]].
 
 | Flag | Meaning |
 |---|---|
@@ -47,6 +47,33 @@ logging, go to stderr. On Windows the C runtime ends lines with CRLF; JSON parse
 process exits with code 0. Responses and notifications from the client are processed at once, so a
 request that waits on the client (for example for its roots) does not block them. A cancelled request gets
 no answer. The next one starts only when the cancelled handler has stopped, so the order holds there too.
+
+## Connecting an agent
+
+```sh
+issuno agents install                 # show what would change for Claude Code and Codex
+issuno agents install claude --yes    # write the files for Claude Code
+```
+
+| Agent | Instructions | MCP entry |
+|---|---|---|
+| `claude` (Claude Code) | `CLAUDE.md` | `mcpServers.issuno` in `.mcp.json` |
+| `codex` (Codex) | `AGENTS.md` | `[mcp_servers.issuno]` in `.codex/config.toml` |
+
+Without `--yes` the command only shows the lines it would add or remove. It writes inside the project,
+runs nothing and changes no file in the home directory. Whether the agent may start the server is still
+the agent's own question: Claude Code asks before it uses a server from `.mcp.json`, and Codex reads a
+project's `.codex/config.toml` only in a project you trust. `issuno` has to be on the `PATH` of the agent.
+
+- **Instruction block.** The text between `<!-- issuno:agents -->` and `<!-- /issuno:agents -->` belongs to
+  Issuno: a later run replaces it. Everything outside stays as it is, line endings included. A file with
+  broken markers is refused (exit 6, `AGENTS_BLOCK_BROKEN`).
+- **MCP entry.** An entry named `issuno` that is already there is kept, so a changed command or `--tier`
+  survives. `.mcp.json` is written with an indent of two spaces. A file that cannot be extended safely
+  is refused (exit 6, `AGENTS_CONFIG_INVALID`).
+- **Links.** A link such as `CLAUDE.md` to `AGENTS.md` is followed and gets one block. A link that leads out
+  of the project is refused (exit 6, `AGENTS_FILE_OUTSIDE`).
+- If one file is refused, none is written.
 
 ## Projects and roots
 
@@ -189,8 +216,7 @@ executes or evaluates item text. The `origin: external` flag for imported text c
 ## What is not here yet
 
 - Streamable HTTP at `/mcp` under `issuno web` (M6), with Host/Origin checks.
-- `agents install` for Claude Code and Codex (managed instruction block, MCP registration). It is planned
-  as the next M4 PR.
+- `agents install` for other agents, and the hooks and helper agents that SPEC 4.10 describes.
 - Recording each MCP write in the op-log with the client name (the op-log is M3). Today the actor of each
   note and comment and the `updated` and `field_updated_at` times record who and when.
 - Leases (`lease_renew/release`), `prime`, PRD, document, decision, milestone, sync, formula, architecture

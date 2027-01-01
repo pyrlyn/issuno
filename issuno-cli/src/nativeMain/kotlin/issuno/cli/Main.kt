@@ -92,6 +92,7 @@ fun buildCli(state: State): CliktCommand = Issuno(state).subcommands(
     ReadyCmd(), BlockedCmd(), NextCmd(), ValidateCmd(), SearchCmd(), GraphCmd(),
     TagCmd().subcommands(TagListCmd()),
     ReindexCmd(), McpCmd(),
+    AgentsCmd().subcommands(AgentsInstallCmd()),
 )
 
 /** Runs the CLI and returns the exit code; output goes to the given sinks (tests capture them). */
