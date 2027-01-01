@@ -28,6 +28,7 @@ under `.issuno/`; a disposable SQLite index serves queries. This page maps every
 - [[SPEC|Specification]]: the full design, implementation phases M0–M13 and open questions.
 - [[requirements-matrix|Requirements matrix]]: one row per requirement group with its accepting
   test and status.
+- [[remaining-work|Remaining work]]: open tasks by priority, with links to the work items.
 
 ## Decisions
 
