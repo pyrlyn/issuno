@@ -34,6 +34,7 @@ Pure Kotlin with no platform calls, under
 | `Ids.kt` | Hash ids (3–8 base36 characters, growing with the project), counter ids, subtask ids `<parent>.<n>`, portable file names `<id> - <Title>.md` |
 | `Yaml.kt` | `YValue` tree, `YamlReader` (kaml, with a limit on flow nesting) and `YamlWriter` (own deterministic emitter) |
 | `ItemFormat.kt` | `ItemDoc` (frontmatter fields plus body parts) and `ItemFormat.parse` / `write` |
+| `ThreeWay.kt` | `mergeThreeWay`: brings two versions of one item together from their common base and reports every value changed in two ways as a `Conflict` |
 | `ConfigFormat.kt` | Reads, validates and writes `.issuno/config.yml` |
 | `Graph.kt` | `Graph`, `Readiness`, `Reason`, `Issue`: readiness, cycles, duplicates, validation |
 | `JsonOut.kt` | Builders for the `issuno.<kind>/<version>` JSON documents and the compact printer |

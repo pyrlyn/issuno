@@ -32,6 +32,7 @@ flowchart TD
 | Workspace | [Workspace.kt](../issuno-core/src/nativeMain/kotlin/issuno/core/Workspace.kt) | The application API: loading, queries and every mutation |
 | Graph | [Graph.kt](../issuno-core/src/commonMain/kotlin/issuno/core/Graph.kt) | One snapshot of all items: readiness with reasons, cycles, duplicates |
 | Format | [ItemFormat.kt](../issuno-core/src/commonMain/kotlin/issuno/core/ItemFormat.kt), [Yaml.kt](../issuno-core/src/commonMain/kotlin/issuno/core/Yaml.kt) | Reads item files and writes them back in canonical form |
+| Three-way merge | [ThreeWay.kt](../issuno-core/src/commonMain/kotlin/issuno/core/ThreeWay.kt) | Keeps independent edits of one item and reports the rest with both versions; no command uses it yet, the policy is open in [[m3-decisions#B. Merge driver]] |
 | Index | [Index.kt](../issuno-core/src/nativeMain/kotlin/issuno/core/Index.kt), [Sqlite.kt](../issuno-core/src/nativeMain/kotlin/issuno/core/Sqlite.kt) | Disposable SQLite cache of item summaries and full text |
 
 `Workspace` is written as the single API for every interface. Only the CLI uses it today; the MCP

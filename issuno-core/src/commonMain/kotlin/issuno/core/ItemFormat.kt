@@ -252,7 +252,7 @@ object ItemFormat {
         return "---\n" + YamlWriter.write(YMap(ordered)) + "---\n" + body
     }
 
-    private fun canonical(key: String, v: YValue): YValue = when {
+    internal fun canonical(key: String, v: YValue): YValue = when {
         key in SORTED_LISTS && v is YList && v.items.all { it is YScalar } ->
             YList(v.items.map { it as YScalar }.distinctBy { it.text }.sortedBy { it.text })
         key == "field_updated_at" && v is YMap -> YMap(v.entries.toSortedMap().let { LinkedHashMap(it) })
